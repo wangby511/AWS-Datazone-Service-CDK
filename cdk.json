@@ -1,5 +1,5 @@
 {
-  "app": "npm run build --prefix AWS-Datazone-Service-CDK && node bin/cdk-app.js",
+  "app": "npx ts-node --prefer-ts-exts bin/cdk-app.ts",
   "watch": {
     "include": [ "**/*.ts" ],
     "exclude": [ "README.md", "cdk*.json", "**/*.d.ts", "**/*.js", "tsconfig.json", "package*.json", "yarn.lock", "node_modules", "test" ]

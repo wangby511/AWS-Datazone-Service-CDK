@@ -91,29 +91,30 @@ export class InfrastructureStack extends cdk.Stack {
     const domainsResource = api.root.addResource('domains');
     
     // POST /domains (Create) & GET /domains (List)
-    domainsResource.addMethod('POST', integration, { resourcePath: '/domains' });
-    domainsResource.addMethod('GET', integration, { resourcePath: '/domains' });
+    domainsResource.addMethod('POST', integration);
+    domainsResource.addMethod('GET', integration);
     
-    const identifierResource = domainsResource.addResource('{identifier}');
-    // GET /domains/{identifier} (Get) & DELETE /domains/{identifier} (Delete)
-    identifierResource.addMethod('GET', integration, { resourcePath: '/domains/{identifier}' });
-    identifierResource.addMethod('DELETE', integration, { resourcePath: '/domains/{identifier}' });
+    // API Gateway does not allow sibling variable path parts under /domains,
+    // so {domainIdentifier} is shared by single-Domain and nested Project routes.
+    const domainIdentifierResource = domainsResource.addResource('{domainIdentifier}');
+    // GET /domains/{domainIdentifier} (Get) & DELETE /domains/{domainIdentifier} (Delete)
+    domainIdentifierResource.addMethod('GET', integration);
+    domainIdentifierResource.addMethod('DELETE', integration);
 
 
     // --- Project API Endpoints ---
-    const domainIdentifierResource = domainsResource.addResource('{domainIdentifier}');
     const projectsResource = domainIdentifierResource.addResource('projects'); // /domains/{domainIdentifier}/projects
     
     // POST /domains/{domainIdentifier}/projects (Create)
-    projectsResource.addMethod('POST', integration, { resourcePath: '/domains/{domainIdentifier}/projects' });
+    projectsResource.addMethod('POST', integration);
     // GET /domains/{domainIdentifier}/projects (List)
-    projectsResource.addMethod('GET', integration, { resourcePath: '/domains/{domainIdentifier}/projects' });
+    projectsResource.addMethod('GET', integration);
     
-    const projectIdResource = projectsResource.addResource('{identifier}'); // .../projects/{identifier}
+    const projectIdResource = projectsResource.addResource('{identifier}'); // /domains/{domainIdentifier}/projects/{identifier}
     // GET /domains/{domainIdentifier}/projects/{identifier} (Get)
-    projectIdResource.addMethod('GET', integration, { resourcePath: '/domains/{domainIdentifier}/projects/{identifier}' });
+    projectIdResource.addMethod('GET', integration);
     // DELETE /domains/{domainIdentifier}/projects/{identifier} (Delete)
-    projectIdResource.addMethod('DELETE', integration, { resourcePath: '/domains/{domainIdentifier}/projects/{identifier}' });
+    projectIdResource.addMethod('DELETE', integration);
 
     
     // ============================================================
