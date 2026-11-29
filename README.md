@@ -5,19 +5,19 @@
 ## Architecture & Resources
 
 * **DynamoDB Tables** (PAY_PER_REQUEST, PITR enabled):
-  * `Domain`: Partition Key `identifier`
-  * `Project`: Partition Key `id`, GSI `by-domain` (Partition Key `domainIdentifier`)
+  * `Domain`: Partition Key `id`
+  * `Project`: Partition Key `id`, GSI `by-domain` (Partition Key `domainId`)
 * **AWS Lambda**:
   * Runtime: `JAVA_17`
   * Handler: `com.example.handler.EnvironmentDispatcher::handleRequest`
   * Code Asset: `../AWS-Datazone-Service/target/aws-datazone-api-1.0-SNAPSHOT.jar`
-* **API Gateway (REST API)**:
-  * `POST /domains` & `GET /domains`
-  * `GET /domains/{domainIdentifier}` & `DELETE /domains/{domainIdentifier}`
-  * `POST /domains/{domainIdentifier}/projects` & `GET /domains/{domainIdentifier}/projects`
-  * `GET /domains/{domainIdentifier}/projects/{identifier}` & `DELETE /domains/{domainIdentifier}/projects/{identifier}`
+* **API Gateway (REST API - `/v2` prefix, aligned with AWS DataZone API)**:
+  * `POST /v2/domains` (CreateDomain) & `GET /v2/domains` (ListDomains)
+  * `GET /v2/domains/{domainIdentifier}` (GetDomain), `PUT /v2/domains/{domainIdentifier}` (UpdateDomain), `DELETE /v2/domains/{domainIdentifier}` (DeleteDomain)
+  * `POST /v2/domains/{domainIdentifier}/projects` (CreateProject) & `GET /v2/domains/{domainIdentifier}/projects` (ListProjects)
+  * `GET /v2/domains/{domainIdentifier}/projects/{identifier}` (GetProject), `PATCH /v2/domains/{domainIdentifier}/projects/{identifier}` (UpdateProject), `DELETE /v2/domains/{domainIdentifier}/projects/{identifier}` (DeleteProject)
 
-> 注意：API Gateway 不允许在同一父资源 `/domains` 下声明两个不同的动态路径参数，因此单个 Domain 接口与嵌套 Project 接口统一复用 `{domainIdentifier}` 路径参数。
+> 注意：API Gateway 不允许在同一父资源 `/v2/domains` 下声明两个不同的动态路径参数，因此单个 Domain 接口与嵌套 Project 接口统一复用 `{domainIdentifier}` 路径参数。
 
 ## Setup & Deploy
 

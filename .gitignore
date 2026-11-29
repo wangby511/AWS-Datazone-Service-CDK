@@ -1,0 +1,17 @@
+# Node / npm
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# TypeScript build output
+dist/
+
+# AWS CDK staging directory
+cdk.out/
+.cdk.staging/
+
+# IDE & OS files
+.idea/
+.vscode/
+.DS_Store
