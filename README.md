@@ -6,18 +6,29 @@
 
 * **DynamoDB Tables** (PAY_PER_REQUEST, PITR enabled):
   * `Domain`: Partition Key `id`
-  * `Project`: Partition Key `id`, GSI `by-domain` (Partition Key `domainId`)
+  * `Project`: Partition Key `id`, GSI `by-domain` (`domainId`)
+  * `EnvironmentProfile`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-project` (`projectId`)
+  * `Environment`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-project` (`projectId`), `by-profile` (`environmentProfileId`)
 * **AWS Lambda**:
   * Runtime: `JAVA_17`
   * Handler: `com.example.handler.EnvironmentDispatcher::handleRequest`
   * Code Asset: `../AWS-Datazone-Service/target/aws-datazone-api-1.0-SNAPSHOT.jar`
+  * Environment Variables: `DOMAIN_TABLE_NAME`, `PROJ_TABLE_NAME`, `ENV_PROFILE_TABLE_NAME`, `ENV_TABLE_NAME`, `STAGE`, `AWS_ACCOUNT_ID`
 * **API Gateway (REST API - `/v2` prefix, aligned with AWS DataZone API)**:
-  * `POST /v2/domains` (CreateDomain) & `GET /v2/domains` (ListDomains)
-  * `GET /v2/domains/{domainIdentifier}` (GetDomain), `PUT /v2/domains/{domainIdentifier}` (UpdateDomain), `DELETE /v2/domains/{domainIdentifier}` (DeleteDomain)
-  * `POST /v2/domains/{domainIdentifier}/projects` (CreateProject) & `GET /v2/domains/{domainIdentifier}/projects` (ListProjects)
-  * `GET /v2/domains/{domainIdentifier}/projects/{identifier}` (GetProject), `PATCH /v2/domains/{domainIdentifier}/projects/{identifier}` (UpdateProject), `DELETE /v2/domains/{domainIdentifier}/projects/{identifier}` (DeleteProject)
+  * **Domain**:
+    * `POST /v2/domains` (CreateDomain) & `GET /v2/domains` (ListDomains)
+    * `GET /v2/domains/{domainIdentifier}` (GetDomain), `PUT /v2/domains/{domainIdentifier}` (UpdateDomain), `DELETE /v2/domains/{domainIdentifier}` (DeleteDomain)
+  * **Project**:
+    * `POST /v2/domains/{domainIdentifier}/projects` (CreateProject) & `GET /v2/domains/{domainIdentifier}/projects` (ListProjects)
+    * `GET /v2/domains/{domainIdentifier}/projects/{identifier}` (GetProject), `PATCH /v2/domains/{domainIdentifier}/projects/{identifier}` (UpdateProject), `DELETE /v2/domains/{domainIdentifier}/projects/{identifier}` (DeleteProject)
+  * **EnvironmentProfile**:
+    * `POST /v2/domains/{domainIdentifier}/environment-profiles` (CreateEnvironmentProfile) & `GET /v2/domains/{domainIdentifier}/environment-profiles` (ListEnvironmentProfiles)
+    * `GET /v2/domains/{domainIdentifier}/environment-profiles/{identifier}` (GetEnvironmentProfile), `PUT /v2/domains/{domainIdentifier}/environment-profiles/{identifier}` (UpdateEnvironmentProfile), `DELETE /v2/domains/{domainIdentifier}/environment-profiles/{identifier}` (DeleteEnvironmentProfile)
+  * **Environment**:
+    * `POST /v2/domains/{domainIdentifier}/environments` (CreateEnvironment) & `GET /v2/domains/{domainIdentifier}/environments` (ListEnvironments)
+    * `GET /v2/domains/{domainIdentifier}/environments/{identifier}` (GetEnvironment), `PATCH /v2/domains/{domainIdentifier}/environments/{identifier}` (UpdateEnvironment), `DELETE /v2/domains/{domainIdentifier}/environments/{identifier}` (DeleteEnvironment)
 
-> 注意：API Gateway 不允许在同一父资源 `/v2/domains` 下声明两个不同的动态路径参数，因此单个 Domain 接口与嵌套 Project 接口统一复用 `{domainIdentifier}` 路径参数。
+> 注意：API Gateway 不允许在同一父资源 `/v2/domains` 下声明两个不同的动态路径参数，因此单个 Domain 接口与嵌套的 Project / EnvironmentProfile / Environment 接口统一复用 `{domainIdentifier}` 路径参数。
 
 ## Setup & Deploy
 
@@ -38,12 +49,17 @@
    npm run build
    ```
 
-4. **Deploy to `personal` stage (default)**:
+4. **Synthesize CloudFormation Template**:
+   ```bash
+   npx cdk synth
+   ```
+
+5. **Deploy to `personal` stage (default)**:
    ```bash
    npx cdk deploy
    ```
 
-5. **Deploy to specific stage (e.g. `dev`, `prod`)**:
+6. **Deploy to specific stage (e.g. `dev`, `prod`)**:
    ```bash
    npx cdk deploy -c stage=dev
    ```

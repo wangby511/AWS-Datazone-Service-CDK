@@ -5,6 +5,8 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as apigw from 'aws-cdk-lib/aws-apigateway';
 
 const GSI_BY_DOMAIN = 'by-domain';
+const GSI_BY_PROJECT = 'by-project';
+const GSI_BY_PROFILE = 'by-profile';
 const DEFAULT_STAGE = 'personal';
 
 // 指向 Java 项目构建出的 Fat Jar
@@ -22,29 +24,68 @@ export class InfrastructureStack extends cdk.Stack {
     const stage = props?.stage ?? DEFAULT_STAGE;
 
     // ============================================================
-    // 1. DynamoDB Tables (PITR Enabled & Renamed)
+    // 1. DynamoDB Tables (PITR Enabled)
     // ============================================================
-    
-    // Domain Table (Construct ID: 'Domain')
+
+    // Domain Table
     const domainTable = new dynamodb.Table(this, 'Domain', {
       partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
-      removalPolicy: cdk.RemovalPolicy.DESTROY, 
-      pointInTimeRecovery: true, 
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
     });
 
-    // Project Table (Construct ID: 'Project')
+    // Project Table
     const projectTable = new dynamodb.Table(this, 'Project', {
       partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
-      removalPolicy: cdk.RemovalPolicy.DESTROY, 
-      pointInTimeRecovery: true, 
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
     });
-    
-    // GSI for querying Projects by Domain
     projectTable.addGlobalSecondaryIndex({
       indexName: GSI_BY_DOMAIN,
       partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
+    // EnvironmentProfile Table
+    const envProfileTable = new dynamodb.Table(this, 'EnvironmentProfile', {
+      partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    envProfileTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    envProfileTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_PROJECT,
+      partitionKey: { name: 'projectId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
+    // Environment Table
+    const environmentTable = new dynamodb.Table(this, 'Environment', {
+      partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    environmentTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    environmentTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_PROJECT,
+      partitionKey: { name: 'projectId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    environmentTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_PROFILE,
+      partitionKey: { name: 'environmentProfileId', type: dynamodb.AttributeType.STRING },
       projectionType: dynamodb.ProjectionType.ALL,
     });
 
@@ -61,6 +102,8 @@ export class InfrastructureStack extends cdk.Stack {
       environment: {
         'DOMAIN_TABLE_NAME': domainTable.tableName,
         'PROJ_TABLE_NAME': projectTable.tableName,
+        'ENV_PROFILE_TABLE_NAME': envProfileTable.tableName,
+        'ENV_TABLE_NAME': environmentTable.tableName,
         'STAGE': stage,
         'AWS_ACCOUNT_ID': this.account,
       },
@@ -68,7 +111,8 @@ export class InfrastructureStack extends cdk.Stack {
 
     domainTable.grantReadWriteData(handler);
     projectTable.grantReadWriteData(handler);
-    projectTable.grant(handler, 'dynamodb:Query', `arn:aws:dynamodb:${this.region}:${this.account}:table/${projectTable.tableName}/index/${GSI_BY_DOMAIN}`);
+    envProfileTable.grantReadWriteData(handler);
+    environmentTable.grantReadWriteData(handler);
 
     // ============================================================
     // 3. API Gateway (RESTful Configuration - /v2 prefix)
@@ -91,46 +135,55 @@ export class InfrastructureStack extends cdk.Stack {
 
     // --- Domain API Endpoints (/v2/domains) ---
     const domainsResource = v2Resource.addResource('domains');
-    
-    // POST /v2/domains (Create) & GET /v2/domains (List)
     domainsResource.addMethod('POST', integration);
     domainsResource.addMethod('GET', integration);
-    
+
     // API Gateway does not allow sibling variable path parts under /v2/domains,
-    // so {domainIdentifier} is shared by single-Domain and nested Project routes.
+    // so {domainIdentifier} is shared by single-Domain and all nested routes.
     const domainIdentifierResource = domainsResource.addResource('{domainIdentifier}');
-    // GET /v2/domains/{domainIdentifier} (Get), PUT (Update), DELETE (Delete)
     domainIdentifierResource.addMethod('GET', integration);
     domainIdentifierResource.addMethod('PUT', integration);
     domainIdentifierResource.addMethod('DELETE', integration);
 
-
     // --- Project API Endpoints (/v2/domains/{domainIdentifier}/projects) ---
     const projectsResource = domainIdentifierResource.addResource('projects');
-    
-    // POST /v2/domains/{domainIdentifier}/projects (Create)
     projectsResource.addMethod('POST', integration);
-    // GET /v2/domains/{domainIdentifier}/projects (List)
     projectsResource.addMethod('GET', integration);
-    
+
     const projectIdResource = projectsResource.addResource('{identifier}');
-    // GET /v2/domains/{domainIdentifier}/projects/{identifier} (Get)
     projectIdResource.addMethod('GET', integration);
-    // PATCH /v2/domains/{domainIdentifier}/projects/{identifier} (Update)
     projectIdResource.addMethod('PATCH', integration);
-    // DELETE /v2/domains/{domainIdentifier}/projects/{identifier} (Delete)
     projectIdResource.addMethod('DELETE', integration);
 
-    
+    // --- EnvironmentProfile API Endpoints (/v2/domains/{domainIdentifier}/environment-profiles) ---
+    const envProfilesResource = domainIdentifierResource.addResource('environment-profiles');
+    envProfilesResource.addMethod('POST', integration);
+    envProfilesResource.addMethod('GET', integration);
+
+    const envProfileIdResource = envProfilesResource.addResource('{identifier}');
+    envProfileIdResource.addMethod('GET', integration);
+    envProfileIdResource.addMethod('PUT', integration);
+    envProfileIdResource.addMethod('DELETE', integration);
+
+    // --- Environment API Endpoints (/v2/domains/{domainIdentifier}/environments) ---
+    const environmentsResource = domainIdentifierResource.addResource('environments');
+    environmentsResource.addMethod('POST', integration);
+    environmentsResource.addMethod('GET', integration);
+
+    const environmentIdResource = environmentsResource.addResource('{identifier}');
+    environmentIdResource.addMethod('GET', integration);
+    environmentIdResource.addMethod('PATCH', integration);
+    environmentIdResource.addMethod('DELETE', integration);
+
     // ============================================================
     // 4. Outputs
     // ============================================================
-    
+
     new cdk.CfnOutput(this, 'ApiUrl', {
       value: api.url,
       description: 'The URL for the deployed API Gateway',
     });
-    
+
     new cdk.CfnOutput(this, 'DeployedStage', {
       value: stage,
       description: 'Current Deployment Stage',
