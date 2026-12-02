@@ -9,11 +9,12 @@
   * `Project`: Partition Key `id`, GSI `by-domain` (`domainId`)
   * `EnvironmentProfile`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-project` (`projectId`)
   * `Environment`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-project` (`projectId`), `by-profile` (`environmentProfileId`)
+  * `Asset`: Composite Key `id` + `revisionKey` (`LATEST` / `REV#<n>`), GSIs `by-domain` (`domainId` + `revisionKey`), `by-project` (`owningProjectId` + `revisionKey`), `by-external-id` (`externalIdKey` + `revisionKey`)
 * **AWS Lambda**:
   * Runtime: `JAVA_17`
   * Handler: `com.example.handler.EnvironmentDispatcher::handleRequest`
   * Code Asset: `../AWS-Datazone-Service/target/aws-datazone-api-1.0-SNAPSHOT.jar`
-  * Environment Variables: `DOMAIN_TABLE_NAME`, `PROJ_TABLE_NAME`, `ENV_PROFILE_TABLE_NAME`, `ENV_TABLE_NAME`, `STAGE`, `AWS_ACCOUNT_ID`
+  * Environment Variables: `DOMAIN_TABLE_NAME`, `PROJ_TABLE_NAME`, `ENV_PROFILE_TABLE_NAME`, `ENV_TABLE_NAME`, `ASSET_TABLE_NAME`, `STAGE`, `AWS_ACCOUNT_ID`
 * **API Gateway (REST API - `/v2` prefix, aligned with AWS DataZone API)**:
   * **Domain**:
     * `POST /v2/domains` (CreateDomain) & `GET /v2/domains` (ListDomains)
@@ -27,8 +28,15 @@
   * **Environment**:
     * `POST /v2/domains/{domainIdentifier}/environments` (CreateEnvironment) & `GET /v2/domains/{domainIdentifier}/environments` (ListEnvironments)
     * `GET /v2/domains/{domainIdentifier}/environments/{identifier}` (GetEnvironment), `PATCH /v2/domains/{domainIdentifier}/environments/{identifier}` (UpdateEnvironment), `DELETE /v2/domains/{domainIdentifier}/environments/{identifier}` (DeleteEnvironment)
+  * **Asset / Listing / Search**:
+    * `POST /v2/domains/{domainIdentifier}/assets` (CreateAsset)
+    * `GET /v2/domains/{domainIdentifier}/assets/{identifier}` (GetAsset, supports `?revision=`)
+    * `DELETE /v2/domains/{domainIdentifier}/assets/{identifier}` (DeleteAsset)
+    * `POST /v2/domains/{domainIdentifier}/assets/{identifier}/revisions` (CreateAssetRevision)
+    * `POST /v2/domains/{domainIdentifier}/listings/change-set` (CreateListingChangeSet)
+    * `POST /v2/domains/{domainIdentifier}/search` (Search)
 
-> 注意：API Gateway 不允许在同一父资源 `/v2/domains` 下声明两个不同的动态路径参数，因此单个 Domain 接口与嵌套的 Project / EnvironmentProfile / Environment 接口统一复用 `{domainIdentifier}` 路径参数。
+> 注意：API Gateway 不允许在同一父资源 `/v2/domains` 下声明两个不同的动态路径参数，因此单个 Domain 接口与所有嵌套子资源统一复用 `{domainIdentifier}` 路径参数。
 
 ## Setup & Deploy
 

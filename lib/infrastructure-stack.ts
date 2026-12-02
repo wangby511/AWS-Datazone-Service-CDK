@@ -7,6 +7,7 @@ import * as apigw from 'aws-cdk-lib/aws-apigateway';
 const GSI_BY_DOMAIN = 'by-domain';
 const GSI_BY_PROJECT = 'by-project';
 const GSI_BY_PROFILE = 'by-profile';
+const GSI_BY_EXTERNAL_ID = 'by-external-id';
 const DEFAULT_STAGE = 'personal';
 
 // 指向 Java 项目构建出的 Fat Jar
@@ -89,6 +90,33 @@ export class InfrastructureStack extends cdk.Stack {
       projectionType: dynamodb.ProjectionType.ALL,
     });
 
+    // Asset Table (Composite key: id + revisionKey for LATEST & immutable REV#<n>)
+    const assetTable = new dynamodb.Table(this, 'Asset', {
+      partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'revisionKey', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    assetTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'revisionKey', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    assetTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_PROJECT,
+      partitionKey: { name: 'owningProjectId', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'revisionKey', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    assetTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_EXTERNAL_ID,
+      partitionKey: { name: 'externalIdKey', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'revisionKey', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
     // ============================================================
     // 2. Lambda Function
     // ============================================================
@@ -104,6 +132,7 @@ export class InfrastructureStack extends cdk.Stack {
         'PROJ_TABLE_NAME': projectTable.tableName,
         'ENV_PROFILE_TABLE_NAME': envProfileTable.tableName,
         'ENV_TABLE_NAME': environmentTable.tableName,
+        'ASSET_TABLE_NAME': assetTable.tableName,
         'STAGE': stage,
         'AWS_ACCOUNT_ID': this.account,
       },
@@ -113,6 +142,7 @@ export class InfrastructureStack extends cdk.Stack {
     projectTable.grantReadWriteData(handler);
     envProfileTable.grantReadWriteData(handler);
     environmentTable.grantReadWriteData(handler);
+    assetTable.grantReadWriteData(handler);
 
     // ============================================================
     // 3. API Gateway (RESTful Configuration - /v2 prefix)
@@ -174,6 +204,26 @@ export class InfrastructureStack extends cdk.Stack {
     environmentIdResource.addMethod('GET', integration);
     environmentIdResource.addMethod('PATCH', integration);
     environmentIdResource.addMethod('DELETE', integration);
+
+    // --- Asset API Endpoints (/v2/domains/{domainIdentifier}/assets) ---
+    const assetsResource = domainIdentifierResource.addResource('assets');
+    assetsResource.addMethod('POST', integration);
+
+    const assetIdResource = assetsResource.addResource('{identifier}');
+    assetIdResource.addMethod('GET', integration);
+    assetIdResource.addMethod('DELETE', integration);
+
+    const assetRevisionsResource = assetIdResource.addResource('revisions');
+    assetRevisionsResource.addMethod('POST', integration);
+
+    // --- Listing Change Set Endpoint (/v2/domains/{domainIdentifier}/listings/change-set) ---
+    const listingsResource = domainIdentifierResource.addResource('listings');
+    const listingChangeSetResource = listingsResource.addResource('change-set');
+    listingChangeSetResource.addMethod('POST', integration);
+
+    // --- Search Endpoint (/v2/domains/{domainIdentifier}/search) ---
+    const searchResource = domainIdentifierResource.addResource('search');
+    searchResource.addMethod('POST', integration);
 
     // ============================================================
     // 4. Outputs
