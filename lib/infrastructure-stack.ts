@@ -7,7 +7,9 @@ import * as apigw from 'aws-cdk-lib/aws-apigateway';
 const GSI_BY_DOMAIN = 'by-domain';
 const GSI_BY_PROJECT = 'by-project';
 const GSI_BY_PROFILE = 'by-profile';
+const GSI_BY_ENVIRONMENT = 'by-environment';
 const GSI_BY_EXTERNAL_ID = 'by-external-id';
+const GSI_BY_DATA_SOURCE = 'by-data-source';
 const DEFAULT_STAGE = 'personal';
 
 // 指向 Java 项目构建出的 Fat Jar
@@ -117,6 +119,47 @@ export class InfrastructureStack extends cdk.Stack {
       projectionType: dynamodb.ProjectionType.ALL,
     });
 
+    // DataSource Table
+    const dataSourceTable = new dynamodb.Table(this, 'DataSource', {
+      partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    dataSourceTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    dataSourceTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_PROJECT,
+      partitionKey: { name: 'projectId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    dataSourceTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_ENVIRONMENT,
+      partitionKey: { name: 'environmentId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
+    // DataSourceRun Table
+    const dataSourceRunTable = new dynamodb.Table(this, 'DataSourceRun', {
+      partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    dataSourceRunTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    dataSourceRunTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DATA_SOURCE,
+      partitionKey: { name: 'dataSourceId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
     // ============================================================
     // 2. Lambda Function
     // ============================================================
@@ -133,6 +176,8 @@ export class InfrastructureStack extends cdk.Stack {
         'ENV_PROFILE_TABLE_NAME': envProfileTable.tableName,
         'ENV_TABLE_NAME': environmentTable.tableName,
         'ASSET_TABLE_NAME': assetTable.tableName,
+        'DATA_SOURCE_TABLE_NAME': dataSourceTable.tableName,
+        'DATA_SOURCE_RUN_TABLE_NAME': dataSourceRunTable.tableName,
         'STAGE': stage,
         'AWS_ACCOUNT_ID': this.account,
       },
@@ -143,6 +188,8 @@ export class InfrastructureStack extends cdk.Stack {
     envProfileTable.grantReadWriteData(handler);
     environmentTable.grantReadWriteData(handler);
     assetTable.grantReadWriteData(handler);
+    dataSourceTable.grantReadWriteData(handler);
+    dataSourceRunTable.grantReadWriteData(handler);
 
     // ============================================================
     // 3. API Gateway (RESTful Configuration - /v2 prefix)
@@ -224,6 +271,25 @@ export class InfrastructureStack extends cdk.Stack {
     // --- Search Endpoint (/v2/domains/{domainIdentifier}/search) ---
     const searchResource = domainIdentifierResource.addResource('search');
     searchResource.addMethod('POST', integration);
+
+    // --- DataSource & DataSourceRun Endpoints (/v2/domains/{domainIdentifier}/data-sources & /data-source-runs) ---
+    const dataSourcesResource = domainIdentifierResource.addResource('data-sources');
+    dataSourcesResource.addMethod('POST', integration);
+    dataSourcesResource.addMethod('GET', integration);
+
+    // Reuse {identifier} under /data-sources for both single DataSource and nested /runs routes
+    const dataSourceIdResource = dataSourcesResource.addResource('{identifier}');
+    dataSourceIdResource.addMethod('GET', integration);
+    dataSourceIdResource.addMethod('PATCH', integration);
+    dataSourceIdResource.addMethod('DELETE', integration);
+
+    const dataSourceRunsNestedResource = dataSourceIdResource.addResource('runs');
+    dataSourceRunsNestedResource.addMethod('POST', integration);
+    dataSourceRunsNestedResource.addMethod('GET', integration);
+
+    const dataSourceRunsResource = domainIdentifierResource.addResource('data-source-runs');
+    const dataSourceRunIdResource = dataSourceRunsResource.addResource('{identifier}');
+    dataSourceRunIdResource.addMethod('GET', integration);
 
     // ============================================================
     // 4. Outputs

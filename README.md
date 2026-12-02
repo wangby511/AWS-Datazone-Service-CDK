@@ -10,11 +10,13 @@
   * `EnvironmentProfile`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-project` (`projectId`)
   * `Environment`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-project` (`projectId`), `by-profile` (`environmentProfileId`)
   * `Asset`: Composite Key `id` + `revisionKey` (`LATEST` / `REV#<n>`), GSIs `by-domain` (`domainId` + `revisionKey`), `by-project` (`owningProjectId` + `revisionKey`), `by-external-id` (`externalIdKey` + `revisionKey`)
+  * `DataSource`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-project` (`projectId`), `by-environment` (`environmentId`)
+  * `DataSourceRun`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-data-source` (`dataSourceId`)
 * **AWS Lambda**:
   * Runtime: `JAVA_17`
   * Handler: `com.example.handler.EnvironmentDispatcher::handleRequest`
   * Code Asset: `../AWS-Datazone-Service/target/aws-datazone-api-1.0-SNAPSHOT.jar`
-  * Environment Variables: `DOMAIN_TABLE_NAME`, `PROJ_TABLE_NAME`, `ENV_PROFILE_TABLE_NAME`, `ENV_TABLE_NAME`, `ASSET_TABLE_NAME`, `STAGE`, `AWS_ACCOUNT_ID`
+  * Environment Variables: `DOMAIN_TABLE_NAME`, `PROJ_TABLE_NAME`, `ENV_PROFILE_TABLE_NAME`, `ENV_TABLE_NAME`, `ASSET_TABLE_NAME`, `DATA_SOURCE_TABLE_NAME`, `DATA_SOURCE_RUN_TABLE_NAME`, `STAGE`, `AWS_ACCOUNT_ID`
 * **API Gateway (REST API - `/v2` prefix, aligned with AWS DataZone API)**:
   * **Domain**:
     * `POST /v2/domains` (CreateDomain) & `GET /v2/domains` (ListDomains)
@@ -35,8 +37,13 @@
     * `POST /v2/domains/{domainIdentifier}/assets/{identifier}/revisions` (CreateAssetRevision)
     * `POST /v2/domains/{domainIdentifier}/listings/change-set` (CreateListingChangeSet)
     * `POST /v2/domains/{domainIdentifier}/search` (Search)
+  * **DataSource / DataSourceRun**:
+    * `POST /v2/domains/{domainIdentifier}/data-sources` (CreateDataSource) & `GET /v2/domains/{domainIdentifier}/data-sources` (ListDataSources)
+    * `GET /v2/domains/{domainIdentifier}/data-sources/{identifier}` (GetDataSource), `PATCH /v2/domains/{domainIdentifier}/data-sources/{identifier}` (UpdateDataSource), `DELETE /v2/domains/{domainIdentifier}/data-sources/{identifier}` (DeleteDataSource)
+    * `POST /v2/domains/{domainIdentifier}/data-sources/{identifier}/runs` (StartDataSourceRun) & `GET /v2/domains/{domainIdentifier}/data-sources/{identifier}/runs` (ListDataSourceRuns)
+    * `GET /v2/domains/{domainIdentifier}/data-source-runs/{identifier}` (GetDataSourceRun)
 
-> 注意：API Gateway 不允许在同一父资源 `/v2/domains` 下声明两个不同的动态路径参数，因此单个 Domain 接口与所有嵌套子资源统一复用 `{domainIdentifier}` 路径参数。
+> 注意：API Gateway 不允许在同一父资源下声明两个不同的动态路径参数，因此 `/v2/domains/{domainIdentifier}` 与 `/v2/domains/{domainIdentifier}/data-sources/{identifier}` 分别被单资源接口与嵌套子路由统一复用。
 
 ## Setup & Deploy
 
