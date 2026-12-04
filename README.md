@@ -21,18 +21,21 @@
   * Handler: `com.example.handler.EnvironmentDispatcher::handleRequest`
   * Code Asset: `../AWS-Datazone-Service/target/aws-datazone-api-1.0-SNAPSHOT.jar`
   * Environment Variables: `DOMAIN_TABLE_NAME`, `PROJ_TABLE_NAME`, `ENV_PROFILE_TABLE_NAME`, `ENV_TABLE_NAME`, `ASSET_TABLE_NAME`, `DATA_SOURCE_TABLE_NAME`, `DATA_SOURCE_RUN_TABLE_NAME`, `SUBSCRIPTION_TARGET_TABLE_NAME`, `SUBSCRIPTION_REQUEST_TABLE_NAME`, `SUBSCRIPTION_TABLE_NAME`, `SUBSCRIPTION_GRANT_TABLE_NAME`, `STAGE`, `AWS_ACCOUNT_ID`
-* **API Gateway (REST API - `/v2` prefix, 55 routes aligned with AWS DataZone API)**:
-  * **Domain**: `POST/GET /v2/domains`, `GET/PUT/DELETE /v2/domains/{domainIdentifier}`
-  * **Project**: `POST/GET /v2/domains/{domainIdentifier}/projects`, `GET/PATCH/DELETE .../projects/{identifier}`
-  * **EnvironmentProfile**: `POST/GET .../environment-profiles`, `GET/PUT/DELETE .../environment-profiles/{identifier}`
-  * **Environment**: `POST/GET .../environments`, `GET/PATCH/DELETE .../environments/{identifier}`
-  * **SubscriptionTarget**: `POST/GET .../environments/{identifier}/subscription-targets`, `GET/PATCH/DELETE .../subscription-targets/{targetIdentifier}`
-  * **Asset & Search**: `POST .../assets`, `GET/DELETE .../assets/{identifier}`, `POST .../assets/{identifier}/revisions`, `POST .../search`
-  * **Listing**: `POST .../listings/change-set`, `POST .../listings/search`, `GET .../listings/{identifier}`
-  * **DataSource & Run**: `POST/GET .../data-sources`, `GET/PATCH/DELETE .../data-sources/{identifier}`, `POST/GET .../data-sources/{identifier}/runs`, `GET .../data-source-runs/{identifier}`
-  * **SubscriptionRequest**: `POST/GET .../subscription-requests`, `GET/PATCH/DELETE .../subscription-requests/{identifier}`, `PUT .../accept`, `PUT .../reject`
-  * **Subscription**: `GET .../subscriptions`, `PUT .../subscriptions/{identifier}/cancel`, `PUT .../subscriptions/{identifier}/revoke`
-  * **SubscriptionGrant**: `POST/GET .../subscription-grants`, `GET/DELETE .../subscription-grants/{identifier}`, `PATCH .../subscription-grants/{identifier}/status/{assetIdentifier}`
+* **API Gateway (Spec-First: Smithy 2.0 → OpenAPI 3.0 → `SpecRestApi`)**:
+  * Driven directly by the Smithy-generated OpenAPI spec (`../AWS-Datazone-Service/target/smithy/openapi/openapi/DataZoneService.openapi.json`) via `apigw.SpecRestApi` (`ApiDefinition.fromInline`), binding `${AppHandlerArn}` to CloudFormation `Fn::Sub` with detailed CloudWatch metrics (`metricsEnabled: true`) and auto-generated CORS `OPTIONS` mock integrations.
+  * Uses a **single wildcard `AWS::Lambda::Permission`** (`api.arnForExecuteApi('*', '/*', '*')`) to avoid AWS Lambda's 20 KB resource-based policy limit.
+  * Adding new `/v2` APIs only requires updating `smithy/model/*.smithy` and Java handlers (no manual CDK route edits); all 56 DataZone endpoints are first-class API Gateway routes:
+    * **Domain**: `POST/GET /v2/domains`, `GET/PUT/DELETE /v2/domains/{domainIdentifier}`
+    * **Project**: `POST/GET /v2/domains/{domainIdentifier}/projects`, `GET/PATCH/DELETE .../projects/{identifier}`
+    * **EnvironmentProfile**: `POST/GET .../environment-profiles`, `GET/PUT/DELETE .../environment-profiles/{identifier}`
+    * **Environment**: `POST/GET .../environments`, `GET/PATCH/DELETE .../environments/{identifier}`
+    * **SubscriptionTarget**: `POST/GET .../environments/{identifier}/subscription-targets`, `GET/PATCH/DELETE .../subscription-targets/{targetIdentifier}`
+    * **Asset & Search**: `POST .../assets`, `GET/DELETE .../assets/{identifier}`, `POST .../assets/{identifier}/revisions`, `POST .../search`
+    * **Listing**: `POST .../listings/change-set`, `POST .../listings/search`, `GET .../listings/{identifier}`
+    * **DataSource & Run**: `POST/GET .../data-sources`, `GET/PATCH/DELETE .../data-sources/{identifier}`, `POST/GET .../data-sources/{identifier}/runs`, `GET .../data-source-runs/{identifier}`
+    * **SubscriptionRequest**: `POST/GET .../subscription-requests`, `GET/PATCH/DELETE .../subscription-requests/{identifier}`, `PUT .../accept`, `PUT .../reject`
+    * **Subscription**: `GET .../subscriptions`, `PUT .../subscriptions/{identifier}/cancel`, `PUT .../subscriptions/{identifier}/revoke`
+    * **SubscriptionGrant**: `POST/GET .../subscription-grants`, `GET/DELETE .../subscription-grants/{identifier}`, `PATCH .../subscription-grants/{identifier}/status/{assetIdentifier}`
 
 ## Setup & Deploy
 

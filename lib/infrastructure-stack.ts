@@ -1,8 +1,11 @@
+import * as fs from 'fs';
+import * as path from 'path';
 import * as cdk from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as apigw from 'aws-cdk-lib/aws-apigateway';
+import * as iam from 'aws-cdk-lib/aws-iam';
 
 const GSI_BY_DOMAIN = 'by-domain';
 const GSI_BY_PROJECT = 'by-project';
@@ -19,8 +22,12 @@ const GSI_BY_SUBSCRIPTION = 'by-subscription';
 const GSI_BY_TARGET = 'by-target';
 const DEFAULT_STAGE = 'personal';
 
-// 指向 Java 项目构建出的 Fat Jar
+// 指向 Java 项目构建出的 Fat Jar 与 Smithy 自动生成的 OpenAPI (API Gateway) 契约
 const HANDLER_JAR_PATH = '../AWS-Datazone-Service/target/aws-datazone-api-1.0-SNAPSHOT.jar';
+const OPENAPI_SPEC_PATH = path.resolve(
+  __dirname,
+  '../../AWS-Datazone-Service/target/smithy/openapi/openapi/DataZoneService.openapi.json'
+);
 const HANDLER_CLASS = 'com.example.handler.EnvironmentDispatcher::handleRequest';
 
 export interface InfrastructureStackProps extends cdk.StackProps {
@@ -315,154 +322,47 @@ export class InfrastructureStack extends cdk.Stack {
     subscriptionGrantTable.grantReadWriteData(handler);
 
     // ============================================================
-    // 3. API Gateway (RESTful Configuration - /v2 prefix)
+    // 3. API Gateway (Spec-First: Smithy -> OpenAPI -> SpecRestApi)
     // ============================================================
 
-    const api = new apigw.RestApi(this, 'DatazoneServiceApi', {
+    if (!fs.existsSync(OPENAPI_SPEC_PATH)) {
+      throw new Error(
+        `Smithy OpenAPI spec not found at ${OPENAPI_SPEC_PATH}. Run 'mvn clean package' in AWS-Datazone-Service first.`
+      );
+    }
+
+    const openApiSpec = JSON.parse(fs.readFileSync(OPENAPI_SPEC_PATH, 'utf8'));
+
+    // Bind Smithy's ${AppHandlerArn} placeholder in every x-amazon-apigateway-integration.uri
+    // to CloudFormation Fn::Sub referencing the deployed Lambda Function ARN.
+    for (const pathItem of Object.values(openApiSpec.paths as Record<string, Record<string, any>>)) {
+      for (const operation of Object.values(pathItem)) {
+        const integration = operation?.['x-amazon-apigateway-integration'];
+        const uriSub = integration?.uri?.['Fn::Sub'];
+        if (typeof uriSub === 'string' && uriSub.includes('${AppHandlerArn}')) {
+          integration.uri = cdk.Fn.sub(uriSub, {
+            AppHandlerArn: handler.functionArn,
+          });
+        }
+      }
+    }
+
+    const api = new apigw.SpecRestApi(this, 'DatazoneServiceApi', {
       restApiName: `AWS Datazone Service`,
-      description: `DataZone API deployed to ${stage}`,
+      description: `DataZone API deployed to ${stage} (generated from Smithy model)`,
+      apiDefinition: apigw.ApiDefinition.fromInline(openApiSpec),
       deployOptions: {
         stageName: stage,
-      },
-      defaultCorsPreflightOptions: {
-        allowOrigins: apigw.Cors.ALL_ORIGINS,
-        allowMethods: apigw.Cors.ALL_METHODS,
+        metricsEnabled: true,
       },
     });
 
-    const integration = new apigw.LambdaIntegration(handler);
-    const v2Resource = api.root.addResource('v2');
-
-    // --- Domain API Endpoints (/v2/domains) ---
-    const domainsResource = v2Resource.addResource('domains');
-    domainsResource.addMethod('POST', integration);
-    domainsResource.addMethod('GET', integration);
-
-    // API Gateway does not allow sibling variable path parts under /v2/domains,
-    // so {domainIdentifier} is shared by single-Domain and all nested routes.
-    const domainIdentifierResource = domainsResource.addResource('{domainIdentifier}');
-    domainIdentifierResource.addMethod('GET', integration);
-    domainIdentifierResource.addMethod('PUT', integration);
-    domainIdentifierResource.addMethod('DELETE', integration);
-
-    // --- Project API Endpoints (/v2/domains/{domainIdentifier}/projects) ---
-    const projectsResource = domainIdentifierResource.addResource('projects');
-    projectsResource.addMethod('POST', integration);
-    projectsResource.addMethod('GET', integration);
-
-    const projectIdResource = projectsResource.addResource('{identifier}');
-    projectIdResource.addMethod('GET', integration);
-    projectIdResource.addMethod('PATCH', integration);
-    projectIdResource.addMethod('DELETE', integration);
-
-    // --- EnvironmentProfile API Endpoints (/v2/domains/{domainIdentifier}/environment-profiles) ---
-    const envProfilesResource = domainIdentifierResource.addResource('environment-profiles');
-    envProfilesResource.addMethod('POST', integration);
-    envProfilesResource.addMethod('GET', integration);
-
-    const envProfileIdResource = envProfilesResource.addResource('{identifier}');
-    envProfileIdResource.addMethod('GET', integration);
-    envProfileIdResource.addMethod('PUT', integration);
-    envProfileIdResource.addMethod('DELETE', integration);
-
-    // --- Environment & SubscriptionTarget Endpoints ---
-    const environmentsResource = domainIdentifierResource.addResource('environments');
-    environmentsResource.addMethod('POST', integration);
-    environmentsResource.addMethod('GET', integration);
-
-    const environmentIdResource = environmentsResource.addResource('{identifier}');
-    environmentIdResource.addMethod('GET', integration);
-    environmentIdResource.addMethod('PATCH', integration);
-    environmentIdResource.addMethod('DELETE', integration);
-
-    const subTargetsResource = environmentIdResource.addResource('subscription-targets');
-    subTargetsResource.addMethod('POST', integration);
-    subTargetsResource.addMethod('GET', integration);
-
-    // Distinct path param name {targetIdentifier} avoids duplicate {identifier} in the same path
-    const subTargetIdResource = subTargetsResource.addResource('{targetIdentifier}');
-    subTargetIdResource.addMethod('GET', integration);
-    subTargetIdResource.addMethod('PATCH', integration);
-    subTargetIdResource.addMethod('DELETE', integration);
-
-    // --- Asset API Endpoints (/v2/domains/{domainIdentifier}/assets) ---
-    const assetsResource = domainIdentifierResource.addResource('assets');
-    assetsResource.addMethod('POST', integration);
-
-    const assetIdResource = assetsResource.addResource('{identifier}');
-    assetIdResource.addMethod('GET', integration);
-    assetIdResource.addMethod('DELETE', integration);
-
-    const assetRevisionsResource = assetIdResource.addResource('revisions');
-    assetRevisionsResource.addMethod('POST', integration);
-
-    // --- Listing Endpoints (/v2/domains/{domainIdentifier}/listings) ---
-    const listingsResource = domainIdentifierResource.addResource('listings');
-    const listingChangeSetResource = listingsResource.addResource('change-set');
-    listingChangeSetResource.addMethod('POST', integration);
-
-    const listingSearchResource = listingsResource.addResource('search');
-    listingSearchResource.addMethod('POST', integration);
-
-    const listingIdResource = listingsResource.addResource('{identifier}');
-    listingIdResource.addMethod('GET', integration);
-
-    // --- Search Endpoint (/v2/domains/{domainIdentifier}/search) ---
-    const searchResource = domainIdentifierResource.addResource('search');
-    searchResource.addMethod('POST', integration);
-
-    // --- DataSource & DataSourceRun Endpoints ---
-    const dataSourcesResource = domainIdentifierResource.addResource('data-sources');
-    dataSourcesResource.addMethod('POST', integration);
-    dataSourcesResource.addMethod('GET', integration);
-
-    const dataSourceIdResource = dataSourcesResource.addResource('{identifier}');
-    dataSourceIdResource.addMethod('GET', integration);
-    dataSourceIdResource.addMethod('PATCH', integration);
-    dataSourceIdResource.addMethod('DELETE', integration);
-
-    const dataSourceRunsNestedResource = dataSourceIdResource.addResource('runs');
-    dataSourceRunsNestedResource.addMethod('POST', integration);
-    dataSourceRunsNestedResource.addMethod('GET', integration);
-
-    const dataSourceRunsResource = domainIdentifierResource.addResource('data-source-runs');
-    const dataSourceRunIdResource = dataSourceRunsResource.addResource('{identifier}');
-    dataSourceRunIdResource.addMethod('GET', integration);
-
-    // --- SubscriptionRequest Endpoints (/v2/domains/{domainIdentifier}/subscription-requests) ---
-    const subRequestsResource = domainIdentifierResource.addResource('subscription-requests');
-    subRequestsResource.addMethod('POST', integration);
-    subRequestsResource.addMethod('GET', integration);
-
-    const subRequestIdResource = subRequestsResource.addResource('{identifier}');
-    subRequestIdResource.addMethod('GET', integration);
-    subRequestIdResource.addMethod('PATCH', integration);
-    subRequestIdResource.addMethod('DELETE', integration);
-
-    subRequestIdResource.addResource('accept').addMethod('PUT', integration);
-    subRequestIdResource.addResource('reject').addMethod('PUT', integration);
-
-    // --- Subscription Endpoints (/v2/domains/{domainIdentifier}/subscriptions) ---
-    const subscriptionsResource = domainIdentifierResource.addResource('subscriptions');
-    subscriptionsResource.addMethod('GET', integration);
-
-    const subscriptionIdResource = subscriptionsResource.addResource('{identifier}');
-    subscriptionIdResource.addResource('cancel').addMethod('PUT', integration);
-    subscriptionIdResource.addResource('revoke').addMethod('PUT', integration);
-
-    // --- SubscriptionGrant Endpoints (/v2/domains/{domainIdentifier}/subscription-grants) ---
-    const subGrantsResource = domainIdentifierResource.addResource('subscription-grants');
-    subGrantsResource.addMethod('POST', integration);
-    subGrantsResource.addMethod('GET', integration);
-
-    const subGrantIdResource = subGrantsResource.addResource('{identifier}');
-    subGrantIdResource.addMethod('GET', integration);
-    subGrantIdResource.addMethod('DELETE', integration);
-
-    subGrantIdResource
-      .addResource('status')
-      .addResource('{assetIdentifier}')
-      .addMethod('PATCH', integration);
+    // Single wildcard invoke permission for the entire API avoids hitting Lambda's 20 KB
+    // resource-based policy size limit (instead of 2 permissions per method x 56 methods).
+    handler.addPermission('ApiGatewayInvoke', {
+      principal: new iam.ServicePrincipal('apigateway.amazonaws.com'),
+      sourceArn: api.arnForExecuteApi('*', '/*', '*'),
+    });
 
     // ============================================================
     // 4. Outputs
