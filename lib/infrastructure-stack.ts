@@ -9,7 +9,14 @@ const GSI_BY_PROJECT = 'by-project';
 const GSI_BY_PROFILE = 'by-profile';
 const GSI_BY_ENVIRONMENT = 'by-environment';
 const GSI_BY_EXTERNAL_ID = 'by-external-id';
+const GSI_BY_LISTING_ID = 'by-listing-id';
 const GSI_BY_DATA_SOURCE = 'by-data-source';
+const GSI_BY_APPROVER_PROJECT = 'by-approver-project';
+const GSI_BY_REQUESTER_PROJECT = 'by-requester-project';
+const GSI_BY_OWNING_PROJECT = 'by-owning-project';
+const GSI_BY_LISTING = 'by-listing';
+const GSI_BY_SUBSCRIPTION = 'by-subscription';
+const GSI_BY_TARGET = 'by-target';
 const DEFAULT_STAGE = 'personal';
 
 // 指向 Java 项目构建出的 Fat Jar
@@ -118,6 +125,12 @@ export class InfrastructureStack extends cdk.Stack {
       sortKey: { name: 'revisionKey', type: dynamodb.AttributeType.STRING },
       projectionType: dynamodb.ProjectionType.ALL,
     });
+    assetTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_LISTING_ID,
+      partitionKey: { name: 'listingId', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'revisionKey', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
 
     // DataSource Table
     const dataSourceTable = new dynamodb.Table(this, 'DataSource', {
@@ -160,6 +173,108 @@ export class InfrastructureStack extends cdk.Stack {
       projectionType: dynamodb.ProjectionType.ALL,
     });
 
+    // SubscriptionTarget Table
+    const subscriptionTargetTable = new dynamodb.Table(this, 'SubscriptionTarget', {
+      partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    subscriptionTargetTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    subscriptionTargetTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_ENVIRONMENT,
+      partitionKey: { name: 'environmentId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    subscriptionTargetTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_PROJECT,
+      partitionKey: { name: 'projectId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
+    // SubscriptionRequest Table
+    const subscriptionRequestTable = new dynamodb.Table(this, 'SubscriptionRequest', {
+      partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    subscriptionRequestTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    subscriptionRequestTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_APPROVER_PROJECT,
+      partitionKey: { name: 'approverProjectId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    subscriptionRequestTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_REQUESTER_PROJECT,
+      partitionKey: { name: 'requesterProjectId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
+    // Subscription Table
+    const subscriptionTable = new dynamodb.Table(this, 'Subscription', {
+      partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    subscriptionTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    subscriptionTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_LISTING,
+      partitionKey: { name: 'subscribedListingId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    subscriptionTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_OWNING_PROJECT,
+      partitionKey: { name: 'owningProjectId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    subscriptionTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_APPROVER_PROJECT,
+      partitionKey: { name: 'approverProjectId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
+    // SubscriptionGrant Table
+    const subscriptionGrantTable = new dynamodb.Table(this, 'SubscriptionGrant', {
+      partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    subscriptionGrantTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    subscriptionGrantTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_SUBSCRIPTION,
+      partitionKey: { name: 'subscriptionId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    subscriptionGrantTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_TARGET,
+      partitionKey: { name: 'subscriptionTargetId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    subscriptionGrantTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_ENVIRONMENT,
+      partitionKey: { name: 'environmentId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
     // ============================================================
     // 2. Lambda Function
     // ============================================================
@@ -178,6 +293,10 @@ export class InfrastructureStack extends cdk.Stack {
         'ASSET_TABLE_NAME': assetTable.tableName,
         'DATA_SOURCE_TABLE_NAME': dataSourceTable.tableName,
         'DATA_SOURCE_RUN_TABLE_NAME': dataSourceRunTable.tableName,
+        'SUBSCRIPTION_TARGET_TABLE_NAME': subscriptionTargetTable.tableName,
+        'SUBSCRIPTION_REQUEST_TABLE_NAME': subscriptionRequestTable.tableName,
+        'SUBSCRIPTION_TABLE_NAME': subscriptionTable.tableName,
+        'SUBSCRIPTION_GRANT_TABLE_NAME': subscriptionGrantTable.tableName,
         'STAGE': stage,
         'AWS_ACCOUNT_ID': this.account,
       },
@@ -190,6 +309,10 @@ export class InfrastructureStack extends cdk.Stack {
     assetTable.grantReadWriteData(handler);
     dataSourceTable.grantReadWriteData(handler);
     dataSourceRunTable.grantReadWriteData(handler);
+    subscriptionTargetTable.grantReadWriteData(handler);
+    subscriptionRequestTable.grantReadWriteData(handler);
+    subscriptionTable.grantReadWriteData(handler);
+    subscriptionGrantTable.grantReadWriteData(handler);
 
     // ============================================================
     // 3. API Gateway (RESTful Configuration - /v2 prefix)
@@ -242,7 +365,7 @@ export class InfrastructureStack extends cdk.Stack {
     envProfileIdResource.addMethod('PUT', integration);
     envProfileIdResource.addMethod('DELETE', integration);
 
-    // --- Environment API Endpoints (/v2/domains/{domainIdentifier}/environments) ---
+    // --- Environment & SubscriptionTarget Endpoints ---
     const environmentsResource = domainIdentifierResource.addResource('environments');
     environmentsResource.addMethod('POST', integration);
     environmentsResource.addMethod('GET', integration);
@@ -251,6 +374,16 @@ export class InfrastructureStack extends cdk.Stack {
     environmentIdResource.addMethod('GET', integration);
     environmentIdResource.addMethod('PATCH', integration);
     environmentIdResource.addMethod('DELETE', integration);
+
+    const subTargetsResource = environmentIdResource.addResource('subscription-targets');
+    subTargetsResource.addMethod('POST', integration);
+    subTargetsResource.addMethod('GET', integration);
+
+    // Distinct path param name {targetIdentifier} avoids duplicate {identifier} in the same path
+    const subTargetIdResource = subTargetsResource.addResource('{targetIdentifier}');
+    subTargetIdResource.addMethod('GET', integration);
+    subTargetIdResource.addMethod('PATCH', integration);
+    subTargetIdResource.addMethod('DELETE', integration);
 
     // --- Asset API Endpoints (/v2/domains/{domainIdentifier}/assets) ---
     const assetsResource = domainIdentifierResource.addResource('assets');
@@ -263,21 +396,26 @@ export class InfrastructureStack extends cdk.Stack {
     const assetRevisionsResource = assetIdResource.addResource('revisions');
     assetRevisionsResource.addMethod('POST', integration);
 
-    // --- Listing Change Set Endpoint (/v2/domains/{domainIdentifier}/listings/change-set) ---
+    // --- Listing Endpoints (/v2/domains/{domainIdentifier}/listings) ---
     const listingsResource = domainIdentifierResource.addResource('listings');
     const listingChangeSetResource = listingsResource.addResource('change-set');
     listingChangeSetResource.addMethod('POST', integration);
+
+    const listingSearchResource = listingsResource.addResource('search');
+    listingSearchResource.addMethod('POST', integration);
+
+    const listingIdResource = listingsResource.addResource('{identifier}');
+    listingIdResource.addMethod('GET', integration);
 
     // --- Search Endpoint (/v2/domains/{domainIdentifier}/search) ---
     const searchResource = domainIdentifierResource.addResource('search');
     searchResource.addMethod('POST', integration);
 
-    // --- DataSource & DataSourceRun Endpoints (/v2/domains/{domainIdentifier}/data-sources & /data-source-runs) ---
+    // --- DataSource & DataSourceRun Endpoints ---
     const dataSourcesResource = domainIdentifierResource.addResource('data-sources');
     dataSourcesResource.addMethod('POST', integration);
     dataSourcesResource.addMethod('GET', integration);
 
-    // Reuse {identifier} under /data-sources for both single DataSource and nested /runs routes
     const dataSourceIdResource = dataSourcesResource.addResource('{identifier}');
     dataSourceIdResource.addMethod('GET', integration);
     dataSourceIdResource.addMethod('PATCH', integration);
@@ -290,6 +428,41 @@ export class InfrastructureStack extends cdk.Stack {
     const dataSourceRunsResource = domainIdentifierResource.addResource('data-source-runs');
     const dataSourceRunIdResource = dataSourceRunsResource.addResource('{identifier}');
     dataSourceRunIdResource.addMethod('GET', integration);
+
+    // --- SubscriptionRequest Endpoints (/v2/domains/{domainIdentifier}/subscription-requests) ---
+    const subRequestsResource = domainIdentifierResource.addResource('subscription-requests');
+    subRequestsResource.addMethod('POST', integration);
+    subRequestsResource.addMethod('GET', integration);
+
+    const subRequestIdResource = subRequestsResource.addResource('{identifier}');
+    subRequestIdResource.addMethod('GET', integration);
+    subRequestIdResource.addMethod('PATCH', integration);
+    subRequestIdResource.addMethod('DELETE', integration);
+
+    subRequestIdResource.addResource('accept').addMethod('PUT', integration);
+    subRequestIdResource.addResource('reject').addMethod('PUT', integration);
+
+    // --- Subscription Endpoints (/v2/domains/{domainIdentifier}/subscriptions) ---
+    const subscriptionsResource = domainIdentifierResource.addResource('subscriptions');
+    subscriptionsResource.addMethod('GET', integration);
+
+    const subscriptionIdResource = subscriptionsResource.addResource('{identifier}');
+    subscriptionIdResource.addResource('cancel').addMethod('PUT', integration);
+    subscriptionIdResource.addResource('revoke').addMethod('PUT', integration);
+
+    // --- SubscriptionGrant Endpoints (/v2/domains/{domainIdentifier}/subscription-grants) ---
+    const subGrantsResource = domainIdentifierResource.addResource('subscription-grants');
+    subGrantsResource.addMethod('POST', integration);
+    subGrantsResource.addMethod('GET', integration);
+
+    const subGrantIdResource = subGrantsResource.addResource('{identifier}');
+    subGrantIdResource.addMethod('GET', integration);
+    subGrantIdResource.addMethod('DELETE', integration);
+
+    subGrantIdResource
+      .addResource('status')
+      .addResource('{assetIdentifier}')
+      .addMethod('PATCH', integration);
 
     // ============================================================
     // 4. Outputs
