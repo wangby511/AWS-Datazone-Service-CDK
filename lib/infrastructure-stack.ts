@@ -21,6 +21,7 @@ const GSI_BY_LISTING = 'by-listing';
 const GSI_BY_SUBSCRIPTION = 'by-subscription';
 const GSI_BY_TARGET = 'by-target';
 const GSI_BY_USER_KEY = 'by-user-key';
+const GSI_BY_MEMBER = 'by-member';
 const DEFAULT_STAGE = 'personal';
 
 // 指向 Java 项目构建出的 Fat Jar 与 Smithy 自动生成的 OpenAPI (API Gateway) 契约
@@ -301,6 +302,25 @@ export class InfrastructureStack extends cdk.Stack {
       projectionType: dynamodb.ProjectionType.ALL,
     });
 
+    // ProjectMembership Table (Composite key: projectId + memberKey)
+    const projectMembershipTable = new dynamodb.Table(this, 'ProjectMembership', {
+      partitionKey: { name: 'projectId', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'memberKey', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    projectMembershipTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    projectMembershipTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_MEMBER,
+      partitionKey: { name: 'memberKey', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
     // ============================================================
     // 2. Lambda Function
     // ============================================================
@@ -324,6 +344,7 @@ export class InfrastructureStack extends cdk.Stack {
         'SUBSCRIPTION_TABLE_NAME': subscriptionTable.tableName,
         'SUBSCRIPTION_GRANT_TABLE_NAME': subscriptionGrantTable.tableName,
         'USER_PROFILE_TABLE_NAME': userProfileTable.tableName,
+        'PROJECT_MEMBERSHIP_TABLE_NAME': projectMembershipTable.tableName,
         'STAGE': stage,
         'AWS_ACCOUNT_ID': this.account,
       },
@@ -341,6 +362,7 @@ export class InfrastructureStack extends cdk.Stack {
     subscriptionTable.grantReadWriteData(handler);
     subscriptionGrantTable.grantReadWriteData(handler);
     userProfileTable.grantReadWriteData(handler);
+    projectMembershipTable.grantReadWriteData(handler);
 
     // ============================================================
     // 3. API Gateway (Spec-First: Smithy -> OpenAPI -> SpecRestApi)
