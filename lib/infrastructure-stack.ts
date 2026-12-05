@@ -20,8 +20,10 @@ const GSI_BY_OWNING_PROJECT = 'by-owning-project';
 const GSI_BY_LISTING = 'by-listing';
 const GSI_BY_SUBSCRIPTION = 'by-subscription';
 const GSI_BY_TARGET = 'by-target';
+const GSI_BY_DOMAIN_UNIT = 'by-domain-unit';
 const GSI_BY_USER_KEY = 'by-user-key';
 const GSI_BY_MEMBER = 'by-member';
+const GSI_BY_PARENT = 'by-parent';
 const DEFAULT_STAGE = 'personal';
 
 // 指向 Java 项目构建出的 Fat Jar 与 Smithy 自动生成的 OpenAPI (API Gateway) 契约
@@ -64,6 +66,11 @@ export class InfrastructureStack extends cdk.Stack {
     projectTable.addGlobalSecondaryIndex({
       indexName: GSI_BY_DOMAIN,
       partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    projectTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN_UNIT,
+      partitionKey: { name: 'domainUnitId', type: dynamodb.AttributeType.STRING },
       projectionType: dynamodb.ProjectionType.ALL,
     });
 
@@ -321,6 +328,24 @@ export class InfrastructureStack extends cdk.Stack {
       projectionType: dynamodb.ProjectionType.ALL,
     });
 
+    // DomainUnit Table
+    const domainUnitTable = new dynamodb.Table(this, 'DomainUnit', {
+      partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    domainUnitTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    domainUnitTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_PARENT,
+      partitionKey: { name: 'parentDomainUnitId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
     // ============================================================
     // 2. Lambda Function
     // ============================================================
@@ -345,6 +370,7 @@ export class InfrastructureStack extends cdk.Stack {
         'SUBSCRIPTION_GRANT_TABLE_NAME': subscriptionGrantTable.tableName,
         'USER_PROFILE_TABLE_NAME': userProfileTable.tableName,
         'PROJECT_MEMBERSHIP_TABLE_NAME': projectMembershipTable.tableName,
+        'DOMAIN_UNIT_TABLE_NAME': domainUnitTable.tableName,
         'STAGE': stage,
         'AWS_ACCOUNT_ID': this.account,
       },
@@ -363,6 +389,7 @@ export class InfrastructureStack extends cdk.Stack {
     subscriptionGrantTable.grantReadWriteData(handler);
     userProfileTable.grantReadWriteData(handler);
     projectMembershipTable.grantReadWriteData(handler);
+    domainUnitTable.grantReadWriteData(handler);
 
     // ============================================================
     // 3. API Gateway (Spec-First: Smithy -> OpenAPI -> SpecRestApi)

@@ -4,9 +4,12 @@
 
 ## Architecture & Resources
 
-* **DynamoDB Tables** (PAY_PER_REQUEST, PITR enabled):
+* **DynamoDB Tables** (14 tables, PAY_PER_REQUEST, PITR enabled):
   * `Domain`: Partition Key `id`
-  * `Project`: Partition Key `id`, GSI `by-domain` (`domainId`)
+  * `DomainUnit`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-parent` (`parentDomainUnitId`)
+  * `UserProfile`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-user-key` (`userKey`)
+  * `Project`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-domain-unit` (`domainUnitId`)
+  * `ProjectMembership`: Composite Key `projectId` + `memberKey`, GSIs `by-domain` (`domainId`), `by-member` (`memberKey`)
   * `EnvironmentProfile`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-project` (`projectId`)
   * `Environment`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-project` (`projectId`), `by-profile` (`environmentProfileId`)
   * `Asset`: Composite Key `id` + `revisionKey` (`LATEST` / `REV#<n>`), GSIs `by-domain` (`domainId` + `revisionKey`), `by-project` (`owningProjectId` + `revisionKey`), `by-external-id` (`externalIdKey` + `revisionKey`), `by-listing-id` (`listingId` + `revisionKey`)
@@ -20,13 +23,15 @@
   * Runtime: `JAVA_17`
   * Handler: `com.example.handler.EnvironmentDispatcher::handleRequest`
   * Code Asset: `../AWS-Datazone-Service/target/aws-datazone-api-1.0-SNAPSHOT.jar`
-  * Environment Variables: `DOMAIN_TABLE_NAME`, `PROJ_TABLE_NAME`, `ENV_PROFILE_TABLE_NAME`, `ENV_TABLE_NAME`, `ASSET_TABLE_NAME`, `DATA_SOURCE_TABLE_NAME`, `DATA_SOURCE_RUN_TABLE_NAME`, `SUBSCRIPTION_TARGET_TABLE_NAME`, `SUBSCRIPTION_REQUEST_TABLE_NAME`, `SUBSCRIPTION_TABLE_NAME`, `SUBSCRIPTION_GRANT_TABLE_NAME`, `STAGE`, `AWS_ACCOUNT_ID`
+  * Environment Variables: `DOMAIN_TABLE_NAME`, `PROJ_TABLE_NAME`, `ENV_PROFILE_TABLE_NAME`, `ENV_TABLE_NAME`, `ASSET_TABLE_NAME`, `DATA_SOURCE_TABLE_NAME`, `DATA_SOURCE_RUN_TABLE_NAME`, `SUBSCRIPTION_TARGET_TABLE_NAME`, `SUBSCRIPTION_REQUEST_TABLE_NAME`, `SUBSCRIPTION_TABLE_NAME`, `SUBSCRIPTION_GRANT_TABLE_NAME`, `USER_PROFILE_TABLE_NAME`, `PROJECT_MEMBERSHIP_TABLE_NAME`, `DOMAIN_UNIT_TABLE_NAME`, `STAGE`, `AWS_ACCOUNT_ID`
 * **API Gateway (Spec-First: Smithy 2.0 → OpenAPI 3.0 → `SpecRestApi`)**:
   * Driven directly by the Smithy-generated OpenAPI spec (`../AWS-Datazone-Service/target/smithy/openapi/openapi/DataZoneService.openapi.json`) via `apigw.SpecRestApi` (`ApiDefinition.fromInline`), binding `${AppHandlerArn}` to CloudFormation `Fn::Sub` with detailed CloudWatch metrics (`metricsEnabled: true`) and auto-generated CORS `OPTIONS` mock integrations.
   * Uses a **single wildcard `AWS::Lambda::Permission`** (`api.arnForExecuteApi('*', '/*', '*')`) to avoid AWS Lambda's 20 KB resource-based policy limit.
-  * Adding new `/v2` APIs only requires updating `smithy/model/*.smithy` and Java handlers (no manual CDK route edits); all 56 DataZone endpoints are first-class API Gateway routes:
+  * Adding new `/v2` APIs only requires updating `smithy/model/*.smithy` and Java handlers (no manual CDK route edits); all 71 DataZone endpoints are first-class API Gateway routes:
     * **Domain**: `POST/GET /v2/domains`, `GET/PUT/DELETE /v2/domains/{domainIdentifier}`
-    * **Project**: `POST/GET /v2/domains/{domainIdentifier}/projects`, `GET/PATCH/DELETE .../projects/{identifier}`
+    * **DomainUnit & EntityOwner**: `POST/GET .../domain-units`, `GET/PUT/DELETE .../domain-units/{identifier}`, `POST .../entities/{entityType}/{entityIdentifier}/addOwner|removeOwner`, `GET .../owners`
+    * **UserProfile**: `POST .../user-profiles`, `GET/PUT .../user-profiles/{userIdentifier}`, `POST .../search-user-profiles`
+    * **Project & Membership**: `POST/GET /v2/domains/{domainIdentifier}/projects`, `GET/PATCH/DELETE .../projects/{identifier}`, `POST .../createMembership|deleteMembership`, `GET .../memberships`
     * **EnvironmentProfile**: `POST/GET .../environment-profiles`, `GET/PUT/DELETE .../environment-profiles/{identifier}`
     * **Environment**: `POST/GET .../environments`, `GET/PATCH/DELETE .../environments/{identifier}`
     * **SubscriptionTarget**: `POST/GET .../environments/{identifier}/subscription-targets`, `GET/PATCH/DELETE .../subscription-targets/{targetIdentifier}`
