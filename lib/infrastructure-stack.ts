@@ -20,6 +20,7 @@ const GSI_BY_OWNING_PROJECT = 'by-owning-project';
 const GSI_BY_LISTING = 'by-listing';
 const GSI_BY_SUBSCRIPTION = 'by-subscription';
 const GSI_BY_TARGET = 'by-target';
+const GSI_BY_USER_KEY = 'by-user-key';
 const DEFAULT_STAGE = 'personal';
 
 // 指向 Java 项目构建出的 Fat Jar 与 Smithy 自动生成的 OpenAPI (API Gateway) 契约
@@ -282,6 +283,24 @@ export class InfrastructureStack extends cdk.Stack {
       projectionType: dynamodb.ProjectionType.ALL,
     });
 
+    // UserProfile Table
+    const userProfileTable = new dynamodb.Table(this, 'UserProfile', {
+      partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    userProfileTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    userProfileTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_USER_KEY,
+      partitionKey: { name: 'userKey', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
     // ============================================================
     // 2. Lambda Function
     // ============================================================
@@ -304,6 +323,7 @@ export class InfrastructureStack extends cdk.Stack {
         'SUBSCRIPTION_REQUEST_TABLE_NAME': subscriptionRequestTable.tableName,
         'SUBSCRIPTION_TABLE_NAME': subscriptionTable.tableName,
         'SUBSCRIPTION_GRANT_TABLE_NAME': subscriptionGrantTable.tableName,
+        'USER_PROFILE_TABLE_NAME': userProfileTable.tableName,
         'STAGE': stage,
         'AWS_ACCOUNT_ID': this.account,
       },
@@ -320,6 +340,7 @@ export class InfrastructureStack extends cdk.Stack {
     subscriptionRequestTable.grantReadWriteData(handler);
     subscriptionTable.grantReadWriteData(handler);
     subscriptionGrantTable.grantReadWriteData(handler);
+    userProfileTable.grantReadWriteData(handler);
 
     // ============================================================
     // 3. API Gateway (Spec-First: Smithy -> OpenAPI -> SpecRestApi)
