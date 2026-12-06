@@ -346,6 +346,48 @@ export class InfrastructureStack extends cdk.Stack {
       projectionType: dynamodb.ProjectionType.ALL,
     });
 
+    // FormType Table (Composite key: typeKey + revisionKey)
+    const formTypeTable = new dynamodb.Table(this, 'FormType', {
+      partitionKey: { name: 'typeKey', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'revisionKey', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    formTypeTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'revisionKey', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    formTypeTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_PROJECT,
+      partitionKey: { name: 'owningProjectId', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'revisionKey', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
+    // AssetType Table (Composite key: typeKey + revisionKey)
+    const assetTypeTable = new dynamodb.Table(this, 'AssetType', {
+      partitionKey: { name: 'typeKey', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'revisionKey', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    assetTypeTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'revisionKey', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    assetTypeTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_PROJECT,
+      partitionKey: { name: 'owningProjectId', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'revisionKey', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
     // ============================================================
     // 2. Lambda Function
     // ============================================================
@@ -371,6 +413,8 @@ export class InfrastructureStack extends cdk.Stack {
         'USER_PROFILE_TABLE_NAME': userProfileTable.tableName,
         'PROJECT_MEMBERSHIP_TABLE_NAME': projectMembershipTable.tableName,
         'DOMAIN_UNIT_TABLE_NAME': domainUnitTable.tableName,
+        'FORM_TYPE_TABLE_NAME': formTypeTable.tableName,
+        'ASSET_TYPE_TABLE_NAME': assetTypeTable.tableName,
         'STAGE': stage,
         'AWS_ACCOUNT_ID': this.account,
       },
@@ -390,6 +434,8 @@ export class InfrastructureStack extends cdk.Stack {
     userProfileTable.grantReadWriteData(handler);
     projectMembershipTable.grantReadWriteData(handler);
     domainUnitTable.grantReadWriteData(handler);
+    formTypeTable.grantReadWriteData(handler);
+    assetTypeTable.grantReadWriteData(handler);
 
     // ============================================================
     // 3. API Gateway (Spec-First: Smithy -> OpenAPI -> SpecRestApi)
