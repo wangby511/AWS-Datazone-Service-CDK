@@ -4,7 +4,7 @@
 
 ## Architecture & Resources
 
-* **DynamoDB Tables** (14 tables, PAY_PER_REQUEST, PITR enabled):
+* **DynamoDB Tables** (18 tables, PAY_PER_REQUEST, PITR enabled):
   * `Domain`: Partition Key `id`
   * `DomainUnit`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-parent` (`parentDomainUnitId`)
   * `UserProfile`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-user-key` (`userKey`)
@@ -13,6 +13,10 @@
   * `EnvironmentProfile`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-project` (`projectId`)
   * `Environment`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-project` (`projectId`), `by-profile` (`environmentProfileId`)
   * `Asset`: Composite Key `id` + `revisionKey` (`LATEST` / `REV#<n>`), GSIs `by-domain` (`domainId` + `revisionKey`), `by-project` (`owningProjectId` + `revisionKey`), `by-external-id` (`externalIdKey` + `revisionKey`), `by-listing-id` (`listingId` + `revisionKey`)
+  * `FormType`: Composite Key `typeKey` + `revisionKey` (`LATEST` / `REV#<n>`), GSIs `by-domain` (`domainId` + `revisionKey`), `by-project` (`owningProjectId` + `revisionKey`)
+  * `AssetType`: Composite Key `typeKey` + `revisionKey` (`LATEST` / `REV#<n>`), GSIs `by-domain` (`domainId` + `revisionKey`), `by-project` (`owningProjectId` + `revisionKey`)
+  * `Glossary`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-project` (`owningProjectId`)
+  * `GlossaryTerm`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-glossary` (`glossaryId`)
   * `DataSource`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-project` (`projectId`), `by-environment` (`environmentId`)
   * `DataSourceRun`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-data-source` (`dataSourceId`)
   * `SubscriptionTarget`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-environment` (`environmentId`), `by-project` (`projectId`)
@@ -23,11 +27,11 @@
   * Runtime: `JAVA_17`
   * Handler: `com.example.handler.EnvironmentDispatcher::handleRequest`
   * Code Asset: `../AWS-Datazone-Service/target/aws-datazone-api-1.0-SNAPSHOT.jar`
-  * Environment Variables: `DOMAIN_TABLE_NAME`, `PROJ_TABLE_NAME`, `ENV_PROFILE_TABLE_NAME`, `ENV_TABLE_NAME`, `ASSET_TABLE_NAME`, `DATA_SOURCE_TABLE_NAME`, `DATA_SOURCE_RUN_TABLE_NAME`, `SUBSCRIPTION_TARGET_TABLE_NAME`, `SUBSCRIPTION_REQUEST_TABLE_NAME`, `SUBSCRIPTION_TABLE_NAME`, `SUBSCRIPTION_GRANT_TABLE_NAME`, `USER_PROFILE_TABLE_NAME`, `PROJECT_MEMBERSHIP_TABLE_NAME`, `DOMAIN_UNIT_TABLE_NAME`, `STAGE`, `AWS_ACCOUNT_ID`
+  * Environment Variables: `DOMAIN_TABLE_NAME`, `PROJ_TABLE_NAME`, `ENV_PROFILE_TABLE_NAME`, `ENV_TABLE_NAME`, `ASSET_TABLE_NAME`, `DATA_SOURCE_TABLE_NAME`, `DATA_SOURCE_RUN_TABLE_NAME`, `SUBSCRIPTION_TARGET_TABLE_NAME`, `SUBSCRIPTION_REQUEST_TABLE_NAME`, `SUBSCRIPTION_TABLE_NAME`, `SUBSCRIPTION_GRANT_TABLE_NAME`, `USER_PROFILE_TABLE_NAME`, `PROJECT_MEMBERSHIP_TABLE_NAME`, `DOMAIN_UNIT_TABLE_NAME`, `FORM_TYPE_TABLE_NAME`, `ASSET_TYPE_TABLE_NAME`, `GLOSSARY_TABLE_NAME`, `GLOSSARY_TERM_TABLE_NAME`, `STAGE`, `AWS_ACCOUNT_ID`
 * **API Gateway (Spec-First: Smithy 2.0 → OpenAPI 3.0 → `SpecRestApi`)**:
   * Driven directly by the Smithy-generated OpenAPI spec (`../AWS-Datazone-Service/target/smithy/openapi/openapi/DataZoneService.openapi.json`) via `apigw.SpecRestApi` (`ApiDefinition.fromInline`), binding `${AppHandlerArn}` to CloudFormation `Fn::Sub` with detailed CloudWatch metrics (`metricsEnabled: true`) and auto-generated CORS `OPTIONS` mock integrations.
   * Uses a **single wildcard `AWS::Lambda::Permission`** (`api.arnForExecuteApi('*', '/*', '*')`) to avoid AWS Lambda's 20 KB resource-based policy limit.
-  * Adding new `/v2` APIs only requires updating `smithy/model/*.smithy` and Java handlers (no manual CDK route edits); all 71 DataZone endpoints are first-class API Gateway routes:
+  * Adding new `/v2` APIs only requires updating `smithy/model/*.smithy` and Java handlers (no manual CDK route edits); all 86 DataZone endpoints are first-class API Gateway routes:
     * **Domain**: `POST/GET /v2/domains`, `GET/PUT/DELETE /v2/domains/{domainIdentifier}`
     * **DomainUnit & EntityOwner**: `POST/GET .../domain-units`, `GET/PUT/DELETE .../domain-units/{identifier}`, `POST .../entities/{entityType}/{entityIdentifier}/addOwner|removeOwner`, `GET .../owners`
     * **UserProfile**: `POST .../user-profiles`, `GET/PUT .../user-profiles/{userIdentifier}`, `POST .../search-user-profiles`
@@ -36,6 +40,8 @@
     * **Environment**: `POST/GET .../environments`, `GET/PATCH/DELETE .../environments/{identifier}`
     * **SubscriptionTarget**: `POST/GET .../environments/{identifier}/subscription-targets`, `GET/PATCH/DELETE .../subscription-targets/{targetIdentifier}`
     * **Asset & Search**: `POST .../assets`, `GET/DELETE .../assets/{identifier}`, `POST .../assets/{identifier}/revisions`, `POST .../search`
+    * **FormType, AssetType & SearchTypes**: `POST .../form-types`, `GET/DELETE .../form-types/{formTypeIdentifier}`, `POST .../asset-types`, `GET/DELETE .../asset-types/{identifier}`, `POST .../types-search`
+    * **Glossary & GlossaryTerm**: `POST .../glossaries`, `GET/PATCH/DELETE .../glossaries/{identifier}`, `POST .../glossary-terms`, `GET/PATCH/DELETE .../glossary-terms/{identifier}`
     * **Listing**: `POST .../listings/change-set`, `POST .../listings/search`, `GET .../listings/{identifier}`
     * **DataSource & Run**: `POST/GET .../data-sources`, `GET/PATCH/DELETE .../data-sources/{identifier}`, `POST/GET .../data-sources/{identifier}/runs`, `GET .../data-source-runs/{identifier}`
     * **SubscriptionRequest**: `POST/GET .../subscription-requests`, `GET/PATCH/DELETE .../subscription-requests/{identifier}`, `PUT .../accept`, `PUT .../reject`

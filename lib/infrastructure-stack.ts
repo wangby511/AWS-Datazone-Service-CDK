@@ -24,6 +24,7 @@ const GSI_BY_DOMAIN_UNIT = 'by-domain-unit';
 const GSI_BY_USER_KEY = 'by-user-key';
 const GSI_BY_MEMBER = 'by-member';
 const GSI_BY_PARENT = 'by-parent';
+const GSI_BY_GLOSSARY = 'by-glossary';
 const DEFAULT_STAGE = 'personal';
 
 // 指向 Java 项目构建出的 Fat Jar 与 Smithy 自动生成的 OpenAPI (API Gateway) 契约
@@ -388,6 +389,42 @@ export class InfrastructureStack extends cdk.Stack {
       projectionType: dynamodb.ProjectionType.ALL,
     });
 
+    // Glossary Table
+    const glossaryTable = new dynamodb.Table(this, 'Glossary', {
+      partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    glossaryTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    glossaryTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_PROJECT,
+      partitionKey: { name: 'owningProjectId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
+    // GlossaryTerm Table
+    const glossaryTermTable = new dynamodb.Table(this, 'GlossaryTerm', {
+      partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    glossaryTermTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    glossaryTermTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_GLOSSARY,
+      partitionKey: { name: 'glossaryId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
     // ============================================================
     // 2. Lambda Function
     // ============================================================
@@ -415,6 +452,8 @@ export class InfrastructureStack extends cdk.Stack {
         'DOMAIN_UNIT_TABLE_NAME': domainUnitTable.tableName,
         'FORM_TYPE_TABLE_NAME': formTypeTable.tableName,
         'ASSET_TYPE_TABLE_NAME': assetTypeTable.tableName,
+        'GLOSSARY_TABLE_NAME': glossaryTable.tableName,
+        'GLOSSARY_TERM_TABLE_NAME': glossaryTermTable.tableName,
         'STAGE': stage,
         'AWS_ACCOUNT_ID': this.account,
       },
@@ -436,6 +475,8 @@ export class InfrastructureStack extends cdk.Stack {
     domainUnitTable.grantReadWriteData(handler);
     formTypeTable.grantReadWriteData(handler);
     assetTypeTable.grantReadWriteData(handler);
+    glossaryTable.grantReadWriteData(handler);
+    glossaryTermTable.grantReadWriteData(handler);
 
     // ============================================================
     // 3. API Gateway (Spec-First: Smithy -> OpenAPI -> SpecRestApi)
