@@ -425,6 +425,33 @@ export class InfrastructureStack extends cdk.Stack {
       projectionType: dynamodb.ProjectionType.ALL,
     });
 
+    // DataProduct Table (Composite key: id + revisionKey)
+    const dataProductTable = new dynamodb.Table(this, 'DataProduct', {
+      partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'revisionKey', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    dataProductTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'revisionKey', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    dataProductTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_PROJECT,
+      partitionKey: { name: 'owningProjectId', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'revisionKey', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    dataProductTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_LISTING_ID,
+      partitionKey: { name: 'listingId', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'revisionKey', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
     // ============================================================
     // 2. Lambda Function
     // ============================================================
@@ -454,6 +481,7 @@ export class InfrastructureStack extends cdk.Stack {
         'ASSET_TYPE_TABLE_NAME': assetTypeTable.tableName,
         'GLOSSARY_TABLE_NAME': glossaryTable.tableName,
         'GLOSSARY_TERM_TABLE_NAME': glossaryTermTable.tableName,
+        'DATA_PRODUCT_TABLE_NAME': dataProductTable.tableName,
         'STAGE': stage,
         'AWS_ACCOUNT_ID': this.account,
       },
@@ -477,6 +505,7 @@ export class InfrastructureStack extends cdk.Stack {
     assetTypeTable.grantReadWriteData(handler);
     glossaryTable.grantReadWriteData(handler);
     glossaryTermTable.grantReadWriteData(handler);
+    dataProductTable.grantReadWriteData(handler);
 
     // ============================================================
     // 3. API Gateway (Spec-First: Smithy -> OpenAPI -> SpecRestApi)
