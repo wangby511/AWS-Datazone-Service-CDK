@@ -25,6 +25,7 @@ const GSI_BY_USER_KEY = 'by-user-key';
 const GSI_BY_MEMBER = 'by-member';
 const GSI_BY_PARENT = 'by-parent';
 const GSI_BY_GLOSSARY = 'by-glossary';
+const GSI_BY_ASSET = 'by-asset';
 const DEFAULT_STAGE = 'personal';
 
 // 指向 Java 项目构建出的 Fat Jar 与 Smithy 自动生成的 OpenAPI (API Gateway) 契约
@@ -452,6 +453,24 @@ export class InfrastructureStack extends cdk.Stack {
       projectionType: dynamodb.ProjectionType.ALL,
     });
 
+    // AssetFilter Table
+    const assetFilterTable = new dynamodb.Table(this, 'AssetFilter', {
+      partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    assetFilterTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+    assetFilterTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_ASSET,
+      partitionKey: { name: 'assetId', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
     // ============================================================
     // 2. Lambda Function
     // ============================================================
@@ -482,6 +501,7 @@ export class InfrastructureStack extends cdk.Stack {
         'GLOSSARY_TABLE_NAME': glossaryTable.tableName,
         'GLOSSARY_TERM_TABLE_NAME': glossaryTermTable.tableName,
         'DATA_PRODUCT_TABLE_NAME': dataProductTable.tableName,
+        'ASSET_FILTER_TABLE_NAME': assetFilterTable.tableName,
         'STAGE': stage,
         'AWS_ACCOUNT_ID': this.account,
       },
@@ -506,6 +526,7 @@ export class InfrastructureStack extends cdk.Stack {
     glossaryTable.grantReadWriteData(handler);
     glossaryTermTable.grantReadWriteData(handler);
     dataProductTable.grantReadWriteData(handler);
+    assetFilterTable.grantReadWriteData(handler);
 
     // ============================================================
     // 3. API Gateway (Spec-First: Smithy -> OpenAPI -> SpecRestApi)
