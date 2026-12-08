@@ -4,7 +4,7 @@ This repository contains the AWS CDK (TypeScript) infrastructure-as-code definit
 
 ## Architecture & Resources
 
-* **DynamoDB Tables** (20 tables, `PAY_PER_REQUEST`, Point-in-Time Recovery enabled):
+* **DynamoDB Tables** (21 tables, `PAY_PER_REQUEST`, Point-in-Time Recovery enabled on domain tables):
   * `Domain`: Partition Key `id`
   * `DomainUnit`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-parent` (`parentDomainUnitId`)
   * `UserProfile`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-user-key` (`userKey`)
@@ -25,11 +25,12 @@ This repository contains the AWS CDK (TypeScript) infrastructure-as-code definit
   * `SubscriptionRequest`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-approver-project` (`approverProjectId`), `by-requester-project` (`requesterProjectId`)
   * `Subscription`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-listing` (`subscribedListingId`), `by-owning-project` (`owningProjectId`), `by-approver-project` (`approverProjectId`)
   * `SubscriptionGrant`: Partition Key `id`, GSIs `by-domain` (`domainId`), `by-subscription` (`subscriptionId`), `by-target` (`subscriptionTargetId`), `by-environment` (`environmentId`)
+  * `IdempotencyRecord`: Partition Key `tokenKey`, TTL attribute `expiresAt` (24-hour protocol-level `clientToken` idempotency store)
 * **AWS Lambda**:
   * Runtime: `JAVA_17`
   * Handler: `com.example.handler.EnvironmentDispatcher::handleRequest`
   * Code Asset: `../AWS-Datazone-Service/target/aws-datazone-api-1.0-SNAPSHOT.jar`
-  * Environment Variables: `DOMAIN_TABLE_NAME`, `PROJ_TABLE_NAME`, `ENV_PROFILE_TABLE_NAME`, `ENV_TABLE_NAME`, `ASSET_TABLE_NAME`, `DATA_SOURCE_TABLE_NAME`, `DATA_SOURCE_RUN_TABLE_NAME`, `SUBSCRIPTION_TARGET_TABLE_NAME`, `SUBSCRIPTION_REQUEST_TABLE_NAME`, `SUBSCRIPTION_TABLE_NAME`, `SUBSCRIPTION_GRANT_TABLE_NAME`, `USER_PROFILE_TABLE_NAME`, `PROJECT_MEMBERSHIP_TABLE_NAME`, `DOMAIN_UNIT_TABLE_NAME`, `FORM_TYPE_TABLE_NAME`, `ASSET_TYPE_TABLE_NAME`, `GLOSSARY_TABLE_NAME`, `GLOSSARY_TERM_TABLE_NAME`, `DATA_PRODUCT_TABLE_NAME`, `ASSET_FILTER_TABLE_NAME`, `STAGE`, `AWS_ACCOUNT_ID`
+  * Environment Variables: `DOMAIN_TABLE_NAME`, `PROJ_TABLE_NAME`, `ENV_PROFILE_TABLE_NAME`, `ENV_TABLE_NAME`, `ASSET_TABLE_NAME`, `DATA_SOURCE_TABLE_NAME`, `DATA_SOURCE_RUN_TABLE_NAME`, `SUBSCRIPTION_TARGET_TABLE_NAME`, `SUBSCRIPTION_REQUEST_TABLE_NAME`, `SUBSCRIPTION_TABLE_NAME`, `SUBSCRIPTION_GRANT_TABLE_NAME`, `USER_PROFILE_TABLE_NAME`, `PROJECT_MEMBERSHIP_TABLE_NAME`, `DOMAIN_UNIT_TABLE_NAME`, `FORM_TYPE_TABLE_NAME`, `ASSET_TYPE_TABLE_NAME`, `GLOSSARY_TABLE_NAME`, `GLOSSARY_TERM_TABLE_NAME`, `DATA_PRODUCT_TABLE_NAME`, `ASSET_FILTER_TABLE_NAME`, `IDEMPOTENCY_TABLE_NAME`, `STAGE`, `AWS_ACCOUNT_ID`
 * **API Gateway (Spec-First: Smithy 2.0 → OpenAPI 3.0 → `SpecRestApi`)**:
   * Driven directly by the Smithy-generated OpenAPI spec (`../AWS-Datazone-Service/target/smithy/openapi/openapi/DataZoneService.openapi.json`) via `apigw.SpecRestApi` (`ApiDefinition.fromInline`), binding `${AppHandlerArn}` via CloudFormation `Fn::Sub` with detailed CloudWatch metrics (`metricsEnabled: true`) and auto-generated CORS `OPTIONS` mock integrations.
   * Uses a **single wildcard `AWS::Lambda::Permission`** (`api.arnForExecuteApi('*', '/*', '*')`) to avoid AWS Lambda's 20 KB resource-based policy size limit.

@@ -471,6 +471,14 @@ export class InfrastructureStack extends cdk.Stack {
       projectionType: dynamodb.ProjectionType.ALL,
     });
 
+    // IdempotencyRecord Table (protocol-level clientToken deduplication with 24h DynamoDB TTL)
+    const idempotencyTable = new dynamodb.Table(this, 'IdempotencyRecord', {
+      partitionKey: { name: 'tokenKey', type: dynamodb.AttributeType.STRING },
+      timeToLiveAttribute: 'expiresAt',
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
     // ============================================================
     // 2. Lambda Function
     // ============================================================
@@ -502,6 +510,7 @@ export class InfrastructureStack extends cdk.Stack {
         'GLOSSARY_TERM_TABLE_NAME': glossaryTermTable.tableName,
         'DATA_PRODUCT_TABLE_NAME': dataProductTable.tableName,
         'ASSET_FILTER_TABLE_NAME': assetFilterTable.tableName,
+        'IDEMPOTENCY_TABLE_NAME': idempotencyTable.tableName,
         'STAGE': stage,
         'AWS_ACCOUNT_ID': this.account,
       },
@@ -527,6 +536,7 @@ export class InfrastructureStack extends cdk.Stack {
     glossaryTermTable.grantReadWriteData(handler);
     dataProductTable.grantReadWriteData(handler);
     assetFilterTable.grantReadWriteData(handler);
+    idempotencyTable.grantReadWriteData(handler);
 
     // ============================================================
     // 3. API Gateway (Spec-First: Smithy -> OpenAPI -> SpecRestApi)
