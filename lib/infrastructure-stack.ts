@@ -38,6 +38,7 @@ const HANDLER_CLASS = 'com.example.handler.EnvironmentDispatcher::handleRequest'
 
 export interface InfrastructureStackProps extends cdk.StackProps {
   readonly stage?: string;
+  readonly authMode?: 'HYBRID' | 'SIGV4_STRICT';
 }
 
 export class InfrastructureStack extends cdk.Stack {
@@ -45,6 +46,7 @@ export class InfrastructureStack extends cdk.Stack {
     super(scope, id, props);
 
     const stage = props?.stage ?? DEFAULT_STAGE;
+    const authMode = props?.authMode ?? (stage === 'prod' ? 'SIGV4_STRICT' : 'HYBRID');
 
     // ============================================================
     // 1. DynamoDB Tables (PITR Enabled)
@@ -511,6 +513,7 @@ export class InfrastructureStack extends cdk.Stack {
         'DATA_PRODUCT_TABLE_NAME': dataProductTable.tableName,
         'ASSET_FILTER_TABLE_NAME': assetFilterTable.tableName,
         'IDEMPOTENCY_TABLE_NAME': idempotencyTable.tableName,
+        'AUTH_MODE': authMode,
         'STAGE': stage,
         'AWS_ACCOUNT_ID': this.account,
       },
@@ -575,10 +578,22 @@ export class InfrastructureStack extends cdk.Stack {
     });
 
     // Single wildcard invoke permission for the entire API avoids hitting Lambda's 20 KB
-    // resource-based policy size limit (instead of 2 permissions per method x 56 methods).
+    // resource-based policy size limit.
     handler.addPermission('ApiGatewayInvoke', {
       principal: new iam.ServicePrincipal('apigateway.amazonaws.com'),
       sourceArn: api.arnForExecuteApi('*', '/*', '*'),
+    });
+
+    // Attachable IAM ManagedPolicy granting SigV4 execute-api:Invoke on all /v2/* DataZone routes
+    const sigV4InvokePolicy = new iam.ManagedPolicy(this, 'DataZoneApiInvokePolicy', {
+      description: `Allows IAM principals to invoke AWS DataZone SpecRestApi (${stage}) via IAM SigV4`,
+      statements: [
+        new iam.PolicyStatement({
+          effect: iam.Effect.ALLOW,
+          actions: ['execute-api:Invoke'],
+          resources: [api.arnForExecuteApi('*', '/v2/*', '*')],
+        }),
+      ],
     });
 
     // ============================================================
@@ -593,6 +608,21 @@ export class InfrastructureStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'DeployedStage', {
       value: stage,
       description: 'Current Deployment Stage',
+    });
+
+    new cdk.CfnOutput(this, 'AuthMode', {
+      value: authMode,
+      description: 'Lambda caller identity enforcement mode (SIGV4_STRICT or HYBRID)',
+    });
+
+    new cdk.CfnOutput(this, 'SigV4InvokePolicyArn', {
+      value: sigV4InvokePolicy.managedPolicyArn,
+      description: 'Attach this ManagedPolicy to IAM Users/Roles to grant SigV4 API invoke access',
+    });
+
+    new cdk.CfnOutput(this, 'ApiExecuteArn', {
+      value: api.arnForExecuteApi('*', '/v2/*', '*'),
+      description: 'Execute-API ARN pattern for IAM SigV4 authorization',
     });
   }
 }

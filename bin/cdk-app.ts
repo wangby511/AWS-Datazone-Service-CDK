@@ -5,17 +5,16 @@ import { InfrastructureStack } from '../lib/infrastructure-stack';
 
 const app = new cdk.App();
 
-// 1. 获取 Stage (CLI Context -> 默认值)
 const stage = app.node.tryGetContext('stage') || 'personal';
+const authMode = app.node.tryGetContext('authMode');
 
-// 2. 动态生成 Stack 名称
 const stackName = `AwsDatazoneStack-${stage}`;
 
-console.log(`Deploying stack: ${stackName} (Stage: ${stage})`);
+console.log(`Deploying stack: ${stackName} (Stage: ${stage}, AuthMode: ${authMode || (stage === 'prod' ? 'SIGV4_STRICT' : 'HYBRID')})`);
 
-// 3. 实例化 Stack
 new InfrastructureStack(app, stackName, {
   stage: stage,
+  authMode: authMode,
   env: { 
     account: process.env.CDK_DEFAULT_ACCOUNT, 
     region: process.env.CDK_DEFAULT_REGION 

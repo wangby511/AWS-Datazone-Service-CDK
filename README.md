@@ -30,9 +30,10 @@ This repository contains the AWS CDK (TypeScript) infrastructure-as-code definit
   * Runtime: `JAVA_17`
   * Handler: `com.example.handler.EnvironmentDispatcher::handleRequest`
   * Code Asset: `../AWS-Datazone-Service/target/aws-datazone-api-1.0-SNAPSHOT.jar`
-  * Environment Variables: `DOMAIN_TABLE_NAME`, `PROJ_TABLE_NAME`, `ENV_PROFILE_TABLE_NAME`, `ENV_TABLE_NAME`, `ASSET_TABLE_NAME`, `DATA_SOURCE_TABLE_NAME`, `DATA_SOURCE_RUN_TABLE_NAME`, `SUBSCRIPTION_TARGET_TABLE_NAME`, `SUBSCRIPTION_REQUEST_TABLE_NAME`, `SUBSCRIPTION_TABLE_NAME`, `SUBSCRIPTION_GRANT_TABLE_NAME`, `USER_PROFILE_TABLE_NAME`, `PROJECT_MEMBERSHIP_TABLE_NAME`, `DOMAIN_UNIT_TABLE_NAME`, `FORM_TYPE_TABLE_NAME`, `ASSET_TYPE_TABLE_NAME`, `GLOSSARY_TABLE_NAME`, `GLOSSARY_TERM_TABLE_NAME`, `DATA_PRODUCT_TABLE_NAME`, `ASSET_FILTER_TABLE_NAME`, `IDEMPOTENCY_TABLE_NAME`, `STAGE`, `AWS_ACCOUNT_ID`
-* **API Gateway (Spec-First: Smithy 2.0 → OpenAPI 3.0 → `SpecRestApi`)**:
-  * Driven directly by the Smithy-generated OpenAPI spec (`../AWS-Datazone-Service/target/smithy/openapi/openapi/DataZoneService.openapi.json`) via `apigw.SpecRestApi` (`ApiDefinition.fromInline`), binding `${AppHandlerArn}` via CloudFormation `Fn::Sub` with detailed CloudWatch metrics (`metricsEnabled: true`) and auto-generated CORS `OPTIONS` mock integrations.
+  * Environment Variables: `DOMAIN_TABLE_NAME`, `PROJ_TABLE_NAME`, `ENV_PROFILE_TABLE_NAME`, `ENV_TABLE_NAME`, `ASSET_TABLE_NAME`, `DATA_SOURCE_TABLE_NAME`, `DATA_SOURCE_RUN_TABLE_NAME`, `SUBSCRIPTION_TARGET_TABLE_NAME`, `SUBSCRIPTION_REQUEST_TABLE_NAME`, `SUBSCRIPTION_TABLE_NAME`, `SUBSCRIPTION_GRANT_TABLE_NAME`, `USER_PROFILE_TABLE_NAME`, `PROJECT_MEMBERSHIP_TABLE_NAME`, `DOMAIN_UNIT_TABLE_NAME`, `FORM_TYPE_TABLE_NAME`, `ASSET_TYPE_TABLE_NAME`, `GLOSSARY_TABLE_NAME`, `GLOSSARY_TERM_TABLE_NAME`, `DATA_PRODUCT_TABLE_NAME`, `ASSET_FILTER_TABLE_NAME`, `IDEMPOTENCY_TABLE_NAME`, `AUTH_MODE` (`SIGV4_STRICT` in `prod`, `HYBRID` otherwise), `STAGE`, `AWS_ACCOUNT_ID`
+* **API Gateway (Spec-First: Smithy 2.0 + IAM SigV4 → OpenAPI 3.0 → `SpecRestApi`)**:
+  * Driven directly by the Smithy-generated OpenAPI spec (`../AWS-Datazone-Service/target/smithy/openapi/openapi/DataZoneService.openapi.json`) via `apigw.SpecRestApi` (`ApiDefinition.fromInline`), with **AWS IAM SigV4 authentication** (`x-amazon-apigateway-authtype: awsSigv4`) enabled on all 96 API routes, unauthenticated CORS `OPTIONS` mock preflight integrations, `${AppHandlerArn}` bound via CloudFormation `Fn::Sub`, and detailed CloudWatch metrics (`metricsEnabled: true`).
+  * Provisions an attachable IAM Managed Policy (`DataZoneApiInvokePolicy`, exported as `SigV4InvokePolicyArn`) granting `execute-api:Invoke` on `/v2/*` for IAM users and assumed roles.
   * Uses a **single wildcard `AWS::Lambda::Permission`** (`api.arnForExecuteApi('*', '/*', '*')`) to avoid AWS Lambda's 20 KB resource-based policy size limit.
   * Adding new `/v2` APIs only requires updating `smithy/model/*.smithy` and Java handlers (no manual CDK route edits); all **96** DataZone endpoints are first-class API Gateway routes:
     * **Domain**: `POST/GET /v2/domains`, `GET/PUT/DELETE /v2/domains/{domainIdentifier}`
@@ -73,6 +74,7 @@ This repository contains the AWS CDK (TypeScript) infrastructure-as-code definit
 
 4. **Deploy**:
    ```bash
-   npx cdk deploy           # default stage: personal
-   npx cdk deploy -c stage=dev
+   npx cdk deploy                                  # default stage: personal (AUTH_MODE=HYBRID)
+   npx cdk deploy -c stage=dev -c authMode=SIGV4_STRICT
+   npx cdk deploy -c stage=prod                    # defaults to AUTH_MODE=SIGV4_STRICT
    ```
