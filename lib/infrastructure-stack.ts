@@ -4,8 +4,10 @@ import * as cdk from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as lambdaEventSources from 'aws-cdk-lib/aws-lambda-event-sources';
 import * as apigw from 'aws-cdk-lib/aws-apigateway';
 import * as iam from 'aws-cdk-lib/aws-iam';
+import * as sqs from 'aws-cdk-lib/aws-sqs';
 
 const GSI_BY_DOMAIN = 'by-domain';
 const GSI_BY_PROJECT = 'by-project';
@@ -35,6 +37,7 @@ const OPENAPI_SPEC_PATH = path.resolve(
   '../../AWS-Datazone-Service/target/smithy/openapi/openapi/DataZoneService.openapi.json'
 );
 const HANDLER_CLASS = 'com.example.handler.EnvironmentDispatcher::handleRequest';
+const ASYNC_WORKER_CLASS = 'com.example.handler.AsyncControlPlaneWorker::handleRequest';
 
 export interface InfrastructureStackProps extends cdk.StackProps {
   readonly stage?: string;
@@ -481,8 +484,37 @@ export class InfrastructureStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
 
+    // Notification Table (domain events & async control-plane task notifications)
+    const notificationTable = new dynamodb.Table(this, 'Notification', {
+      partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      pointInTimeRecovery: true,
+    });
+    notificationTable.addGlobalSecondaryIndex({
+      indexName: GSI_BY_DOMAIN,
+      partitionKey: { name: 'domainIdentifier', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
     // ============================================================
-    // 2. Lambda Function
+    // 2. Async Control Plane SQS Queues (Main + DLQ)
+    // ============================================================
+
+    const asyncDlq = new sqs.Queue(this, 'AsyncControlPlaneDLQ', {
+      retentionPeriod: cdk.Duration.days(14),
+    });
+
+    const asyncQueue = new sqs.Queue(this, 'AsyncControlPlaneQueue', {
+      visibilityTimeout: cdk.Duration.seconds(180),
+      deadLetterQueue: {
+        queue: asyncDlq,
+        maxReceiveCount: 3,
+      },
+    });
+
+    // ============================================================
+    // 3. Lambda Functions (API Dispatcher + Async Control-Plane Worker)
     // ============================================================
 
     const handler = new lambda.Function(this, 'AppHandler', {
@@ -513,6 +545,8 @@ export class InfrastructureStack extends cdk.Stack {
         'DATA_PRODUCT_TABLE_NAME': dataProductTable.tableName,
         'ASSET_FILTER_TABLE_NAME': assetFilterTable.tableName,
         'IDEMPOTENCY_TABLE_NAME': idempotencyTable.tableName,
+        'NOTIFICATION_TABLE_NAME': notificationTable.tableName,
+        'ASYNC_TASK_QUEUE_URL': asyncQueue.queueUrl,
         'AUTH_MODE': authMode,
         'STAGE': stage,
         'AWS_ACCOUNT_ID': this.account,
@@ -540,9 +574,48 @@ export class InfrastructureStack extends cdk.Stack {
     dataProductTable.grantReadWriteData(handler);
     assetFilterTable.grantReadWriteData(handler);
     idempotencyTable.grantReadWriteData(handler);
+    notificationTable.grantReadWriteData(handler);
+    asyncQueue.grantSendMessages(handler);
+
+    // Background Worker Lambda consuming SQS tasks with partial batch failure reporting
+    const asyncWorker = new lambda.Function(this, 'AsyncWorkerHandler', {
+      runtime: lambda.Runtime.JAVA_17,
+      code: lambda.Code.fromAsset(HANDLER_JAR_PATH),
+      handler: ASYNC_WORKER_CLASS,
+      timeout: cdk.Duration.seconds(60),
+      memorySize: 1024,
+      environment: {
+        'ENV_TABLE_NAME': environmentTable.tableName,
+        'PROJ_TABLE_NAME': projectTable.tableName,
+        'DATA_SOURCE_TABLE_NAME': dataSourceTable.tableName,
+        'DATA_SOURCE_RUN_TABLE_NAME': dataSourceRunTable.tableName,
+        'ASSET_TABLE_NAME': assetTable.tableName,
+        'SUBSCRIPTION_TABLE_NAME': subscriptionTable.tableName,
+        'SUBSCRIPTION_GRANT_TABLE_NAME': subscriptionGrantTable.tableName,
+        'NOTIFICATION_TABLE_NAME': notificationTable.tableName,
+        'STAGE': stage,
+        'AWS_ACCOUNT_ID': this.account,
+      },
+    });
+
+    environmentTable.grantReadWriteData(asyncWorker);
+    projectTable.grantReadData(asyncWorker);
+    dataSourceTable.grantReadWriteData(asyncWorker);
+    dataSourceRunTable.grantReadWriteData(asyncWorker);
+    assetTable.grantReadWriteData(asyncWorker);
+    subscriptionTable.grantReadData(asyncWorker);
+    subscriptionGrantTable.grantReadWriteData(asyncWorker);
+    notificationTable.grantReadWriteData(asyncWorker);
+
+    asyncWorker.addEventSource(
+      new lambdaEventSources.SqsEventSource(asyncQueue, {
+        batchSize: 10,
+        reportBatchItemFailures: true,
+      })
+    );
 
     // ============================================================
-    // 3. API Gateway (Spec-First: Smithy -> OpenAPI -> SpecRestApi)
+    // 4. API Gateway (Spec-First: Smithy -> OpenAPI -> SpecRestApi)
     // ============================================================
 
     if (!fs.existsSync(OPENAPI_SPEC_PATH)) {
@@ -597,7 +670,7 @@ export class InfrastructureStack extends cdk.Stack {
     });
 
     // ============================================================
-    // 4. Outputs
+    // 5. Outputs
     // ============================================================
 
     new cdk.CfnOutput(this, 'ApiUrl', {
@@ -623,6 +696,21 @@ export class InfrastructureStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'ApiExecuteArn', {
       value: api.arnForExecuteApi('*', '/v2/*', '*'),
       description: 'Execute-API ARN pattern for IAM SigV4 authorization',
+    });
+
+    new cdk.CfnOutput(this, 'AsyncTaskQueueUrl', {
+      value: asyncQueue.queueUrl,
+      description: 'SQS queue URL for asynchronous control-plane state machine tasks',
+    });
+
+    new cdk.CfnOutput(this, 'AsyncTaskDlqUrl', {
+      value: asyncDlq.queueUrl,
+      description: 'SQS dead-letter queue URL for failed control-plane tasks',
+    });
+
+    new cdk.CfnOutput(this, 'AsyncWorkerFunctionName', {
+      value: asyncWorker.functionName,
+      description: 'Background Worker Lambda function processing async control-plane tasks',
     });
   }
 }
